@@ -4,14 +4,12 @@ import type {
   CharacterId,
   PubCharacter,
   PubSceneLayout,
+  PubTvSpec,
   RoundTableSpec,
   ScenePosition,
 } from '../../core/pub-scene.models';
-import {
-  PUB_CHARACTERS,
-  PUB_SCENE_LAYOUT,
-  characterAssetPath,
-} from '../../core/pub-scene.data';
+import { PUB_CHARACTERS, PUB_SCENE_LAYOUT } from '../../core/pub-scene.data';
+import { COLLAPSE_THRESHOLD } from '../../core/game-state';
 import {
   approachPosition,
   cameraRelativeDirection,
@@ -29,6 +27,7 @@ import {
   createPlaqueTexture,
   createPosterTexture,
   createSignTexture,
+  createTvScreenTexture,
   createWoodTexture,
 } from './pub-scene.art';
 
@@ -690,6 +689,89 @@ function buildTable(
   scene.add(group);
 }
 
+function buildBarStools(
+  scene: THREE.Scene,
+  layout: PubSceneLayout,
+  materials: ReturnType<typeof buildRoom>,
+): void {
+  for (const stool of layout.barStools) {
+    scene.add(buildStool(stool.x, stool.z, stool.rotationY, materials));
+  }
+}
+
+/**
+ * Wall-mounted cartoon TV, built from boxes and an animated procedural
+ * canvas texture. It sits in the top-right corner and faces the counter.
+ */
+function buildTv(
+  scene: THREE.Scene,
+  tv: PubTvSpec,
+  materials: ReturnType<typeof buildRoom>,
+): { update(timeSeconds: number): void } {
+  const screen = createTvScreenTexture();
+  const group = new THREE.Group();
+  group.position.set(tv.x, tv.y, tv.z);
+  group.rotation.y = tv.rotationY;
+
+  // Wall bracket behind the set.
+  group.add(
+    box(0.24, 0.24, 0.5, materials.blackMaterial, {
+      z: -0.32,
+      outline: false,
+      shadow: false,
+    }),
+  );
+
+  // Bezel, inner panel and screen.
+  group.add(
+    box(tv.width + 0.24, tv.height + 0.24, 0.18, materials.blackMaterial, {
+      outlineScale: 1.02,
+    }),
+  );
+  group.add(
+    box(tv.width + 0.08, tv.height + 0.08, 0.2, materials.stoneMaterial, {
+      z: 0.02,
+      outline: false,
+      shadow: false,
+    }),
+  );
+
+  group.add(
+    plane(tv.width, tv.height, new THREE.MeshBasicMaterial({ map: screen.texture }), {
+      z: 0.12,
+    }),
+  );
+
+  // Aerial antennae on top of the set.
+  for (const side of [-1, 1] as const) {
+    const antenna = cylinder(0.018, 0.018, 0.5, 6, materials.brassMaterial, {
+      x: side * 0.5,
+      y: tv.height / 2 + 0.3,
+      z: -0.05,
+      outline: false,
+      shadow: false,
+    });
+    antenna.rotation.z = side * 0.42;
+    group.add(antenna);
+  }
+
+  // Little red power LED in the bottom-right bezel.
+  const led = new THREE.Mesh(
+    new THREE.SphereGeometry(0.035, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xf25c54 }),
+  );
+  led.position.set(tv.width / 2 + 0.06, -tv.height / 2 - 0.02, 0.11);
+  group.add(led);
+
+  scene.add(group);
+
+  return {
+    update(timeSeconds: number): void {
+      screen.draw(timeSeconds);
+    },
+  };
+}
+
 function buildPendant(
   scene: THREE.Scene,
   x: number,
@@ -776,27 +858,8 @@ function buildCharacter(
   ring.visible = false;
   scene.add(ring);
 
-  // Generated canvas art is the default, but a real PNG can replace it later.
-  new THREE.TextureLoader().load(
-    characterAssetPath(character.id),
-    (png) => {
-      png.colorSpace = THREE.SRGBColorSpace;
-      const image = png.image as { width?: number; height?: number };
-      const width = image.width ?? 0;
-      const imageHeight = image.height ?? 0;
-      const pngAspect = width > 0 && imageHeight > 0 ? width / imageHeight : aspect;
-
-      const previous = material.map;
-      material.map = png;
-      material.needsUpdate = true;
-      sprite.scale.set(height * pngAspect, height, 1);
-      previous?.dispose();
-    },
-    undefined,
-    () => {
-      // No PNG in public/assets/characters yet: keep the procedural texture.
-    },
-  );
+  // Every character is drawn procedurally onto a canvas: the scene never
+  // loads portraits or any other external image.
 
   return {
     id: character.id,
@@ -998,8 +1061,8 @@ export function createPubScene(
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x241812);
 
-  const camera = new THREE.PerspectiveCamera(46, 16 / 9, 0.1, 80);
-  camera.position.set(0, 3.4, 12.8);
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 80);
+  camera.position.set(0, 3.4, 13.5);
   camera.lookAt(0, 2.15, -1.4);
 
   const layout = PUB_SCENE_LAYOUT;
@@ -1016,6 +1079,9 @@ export function createPubScene(
   for (const table of layout.tables) {
     buildTable(scene, table, materials, gradient);
   }
+
+  buildBarStools(scene, layout, materials);
+  const tv = buildTv(scene, layout.tv, materials);
 
   buildPendant(scene, -2, -5.4, materials, gradient);
   buildPendant(scene, 0.2, -5.4, materials, gradient);
@@ -1060,11 +1126,15 @@ export function createPubScene(
   let lastFrameTime: number | null = null;
   let walkPhase = 0;
   let isWalking = false;
+  // Eases from 0 (standing) to 1 (collapsed on the floor) once Csaba has had
+  // one drink too many. It is driven only by the drink-based drunkenness.
+  let collapseProgress = 0;
 
   const cameraPosition = camera.position.clone();
   const lookTarget = new THREE.Vector3(0, 2.15, -1.4);
   const desiredCameraPosition = new THREE.Vector3();
   const desiredLookTarget = new THREE.Vector3();
+  const collapsedLookTarget = new THREE.Vector3();
 
   const clamp = (value: number, min: number, max: number): number =>
     Math.max(min, Math.min(max, value));
@@ -1079,6 +1149,14 @@ export function createPubScene(
 
   const updateMovement = (dt: number, seconds: number): void => {
     if (dt <= 0) {
+      return;
+    }
+
+    if (collapseProgress > 0.5) {
+      // Csaba is on the floor: no walking until he sobers up.
+      isWalking = false;
+      walkTarget = null;
+      moveInput = { x: 0, y: 0 };
       return;
     }
 
@@ -1173,7 +1251,7 @@ export function createPubScene(
       );
       desiredLookTarget.set(playerPosition.x, 1.35, playerPosition.z);
     } else {
-      const radius = 12.8;
+      const radius = 13.5;
       desiredCameraPosition.set(
         Math.sin(currentAzimuth) * radius,
         3.4 + manualPolar * 5.5,
@@ -1187,6 +1265,12 @@ export function createPubScene(
     lookTarget.lerp(desiredLookTarget, smoothing);
     camera.position.copy(cameraPosition);
 
+    if (collapseProgress > 0) {
+      // The room drops and rolls as Csaba keels over.
+      camera.position.y -= collapseProgress * 1.75;
+      camera.position.z += collapseProgress * 0.35;
+    }
+
     if (drunkenness > 0) {
       // The buzz: a slow sinusoid on all three axes plus a hint of roll.
       camera.position.x += Math.sin(seconds * 2.1) * 0.34 * drunkenness;
@@ -1194,10 +1278,16 @@ export function createPubScene(
       camera.position.z += Math.cos(seconds * 1.3) * 0.24 * drunkenness;
     }
 
-    camera.lookAt(lookTarget);
+    collapsedLookTarget.copy(lookTarget);
+    collapsedLookTarget.y -= collapseProgress * 1.25;
+    camera.lookAt(collapsedLookTarget);
 
     if (drunkenness > 0) {
       camera.rotateZ(Math.sin(seconds * 1.8) * 0.03 * drunkenness);
+    }
+
+    if (collapseProgress > 0) {
+      camera.rotateZ(collapseProgress * 0.24);
     }
   };
 
@@ -1221,17 +1311,28 @@ export function createPubScene(
           : Math.min(Math.max((time - lastFrameTime) / 1000, 0), 0.05);
       lastFrameTime = time;
 
+      const collapseTarget =
+        drunkenness >= COLLAPSE_THRESHOLD ? 1 : 0;
+      collapseProgress += (collapseTarget - collapseProgress) * 0.12;
+
       updateMovement(dt, seconds);
       updateCamera(seconds);
+      tv.update(seconds);
 
       for (const rig of rigs) {
         const isPlayer = rig.id === 'csaba';
         const idleBob = Math.sin(seconds * 1.4 + rig.phase) * 0.012;
         const stepBob =
           isPlayer && isWalking ? Math.abs(Math.sin(walkPhase)) * 0.05 : 0;
+        const collapseDrop = isPlayer ? collapseProgress * 0.72 : 0;
+        const collapseTilt = isPlayer
+          ? -collapseProgress * (Math.PI / 2.35)
+          : 0;
 
-        rig.sprite.position.y = rig.baseY + idleBob + stepBob;
-        rig.label.position.y = rig.labelBaseY + idleBob + stepBob;
+        rig.sprite.position.y = rig.baseY + idleBob + stepBob - collapseDrop;
+        rig.label.position.y = rig.labelBaseY + idleBob + stepBob - collapseDrop;
+        rig.sprite.material.rotation = collapseTilt;
+        rig.label.visible = !isPlayer || collapseProgress < 0.6;
 
         if (isPlayer) {
           rig.sprite.position.x = playerPosition.x;
@@ -1314,7 +1415,7 @@ export function createPubScene(
       pendingDialogue = null;
       moveInput = { x: 0, y: 0 };
       cameraMode = 'overview';
-      cameraPosition.set(0, 3.4, 12.8);
+      cameraPosition.set(0, 3.4, 13.5);
       lookTarget.set(0, 2.15, -1.4);
     },
     pick(clientX: number, clientY: number, rect: DOMRect): CharacterId | null {

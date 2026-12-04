@@ -72,20 +72,36 @@ test.describe('Gránit presszó 3D scene', () => {
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   });
 
-  test('shows the virtual joystick and drunkenness control', async ({ page }) => {
+  test('shows the joystick but no manual drunkenness control', async ({ page }) => {
     await expect(page.getByTestId('pub-joystick')).toBeVisible();
+    await expect(page.getByTestId('pub-drunkenness')).toHaveCount(0);
 
-    const slider = page.getByTestId('pub-drunkenness');
-    await expect(slider).toBeVisible();
-    await expect(slider).toHaveValue('0');
+    const scene = page.getByTestId('pub-scene');
+    await expect(scene).toHaveAttribute('data-bar-stools', '4');
+    await expect(scene).toHaveAttribute('data-tv-angle', '45');
+  });
 
-    await slider.evaluate((input: HTMLInputElement) => {
-      input.value = '0.5';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+  test('collapses Csaba when the drinks max out and offers a restart', async ({ page }) => {
+    await page.getByTestId('pub-character-kata').click();
+    await page.getByTestId('pub-order-from-kata').click();
 
-    await expect(slider).toHaveValue('0.5');
-    await expect(page.getByTestId('pub-scene')).toContainText('50%');
+    for (let index = 0; index < 5; index += 1) {
+      await page.getByTestId('pub-drink-palinka').click();
+    }
+
+    await expect(page.getByTestId('hud-drunkenness')).toHaveText('100%');
+    await expect(page.getByTestId('hud-drunkenness-label')).toHaveText('Kész van');
+
+    const collapse = page.getByTestId('pub-collapse');
+    await expect(collapse).toBeVisible();
+    await expect(collapse).toContainText('összeesett');
+
+    await page.getByTestId('pub-sober-up').click();
+
+    await expect(page.getByTestId('pub-collapse')).toHaveCount(0);
+    await expect(page.getByTestId('hud-drunkenness')).toHaveText('0%');
+    await expect(page.getByTestId('hud-drunkenness-label')).toHaveText('Józan');
+    await expect(page.getByTestId('hud-drinks-count')).toContainText('0 db');
   });
 
   test('resets the view and clears the selected character', async ({ page }) => {
@@ -135,11 +151,12 @@ test.describe('Gránit presszó 3D scene', () => {
       await canvas.evaluate((element) => getComputedStyle(element).filter),
     ).toBe('none');
 
-    const slider = page.getByTestId('pub-drunkenness');
-    await slider.evaluate((input: HTMLInputElement) => {
-      input.value = '0.9';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await page.getByTestId('pub-character-kata').click();
+    await page.getByTestId('pub-order-from-kata').click();
+
+    for (let index = 0; index < 5; index += 1) {
+      await page.getByTestId('pub-drink-palinka').click();
+    }
 
     const blurPx = Number(await blur.getAttribute('data-blur-px'));
 

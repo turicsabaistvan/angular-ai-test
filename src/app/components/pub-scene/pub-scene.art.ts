@@ -894,6 +894,111 @@ export function createPosterTexture(title: string, accent: string): THREE.Canvas
   return toTexture(canvas);
 }
 
+export interface AnimatedCanvasTexture {
+  readonly texture: THREE.CanvasTexture;
+  draw(timeSeconds: number): void;
+}
+
+/**
+ * The TV screen is drawn entirely in code: shifting colour bars, a bouncing
+ * cartoon ball and a scrolling ticker. The scene loop asks for a redraw, so no
+ * external video or image is ever loaded.
+ */
+export function createTvScreenTexture(): AnimatedCanvasTexture {
+  const width = 512;
+  const height = 288;
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext('2d');
+
+  if (!ctx) {
+    throw new Error('A 2D canvas context is required to draw the TV screen.');
+  }
+
+  const texture = toTexture(canvas);
+
+  const draw = (timeSeconds: number): void => {
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    ctx.fillStyle = '#101a24';
+    ctx.fillRect(0, 0, width, height);
+
+    // Drifting colour bars behind the cartoon.
+    const bars = 6;
+    const barWidth = width / bars;
+
+    for (let index = 0; index < bars; index += 1) {
+      const hue = (index * 58 + timeSeconds * 40) % 360;
+      ctx.fillStyle = `hsl(${hue} 78% 54%)`;
+      ctx.fillRect(index * barWidth, 0, barWidth + 1, height * 0.72);
+    }
+
+    // A grinning sun character in the middle of the picture.
+    const faceX = width * 0.5 + Math.sin(timeSeconds * 0.9) * width * 0.16;
+    const faceY = height * 0.34 + Math.cos(timeSeconds * 1.3) * height * 0.05;
+
+    ctx.beginPath();
+    ctx.arc(faceX, faceY, 46, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffd166';
+    ctx.fill();
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+
+    for (const side of [-1, 1] as const) {
+      ctx.beginPath();
+      ctx.arc(faceX + side * 15, faceY - 8, 5, 0, Math.PI * 2);
+      ctx.fillStyle = INK;
+      ctx.fill();
+    }
+
+    ctx.beginPath();
+    ctx.arc(faceX, faceY + 6, 19, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // Bouncing ball.
+    const ballX = width * 0.5 + Math.sin(timeSeconds * 1.8) * width * 0.34;
+    const ballY = height * 0.18 + Math.abs(Math.sin(timeSeconds * 2.6)) * height * 0.24;
+
+    ctx.beginPath();
+    ctx.arc(ballX, ballY, 20, 0, Math.PI * 2);
+    ctx.fillStyle = '#f25c54';
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+
+    // Scrolling ticker.
+    ctx.fillStyle = '#0c1118';
+    ctx.fillRect(0, height * 0.74, width, height * 0.26);
+
+    ctx.fillStyle = '#f6ead3';
+    ctx.font = "800 30px 'Arial Black', 'Arial Bold', Arial, sans-serif";
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      'GRÁNIT TV · MA IS NYITVA',
+      width / 2 + Math.sin(timeSeconds * 1.2) * 42,
+      height * 0.87,
+    );
+
+    // Faint scanlines for the old CRT look.
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
+
+    for (let y = 0; y < height; y += 6) {
+      ctx.fillRect(0, y, width, 2);
+    }
+
+    texture.needsUpdate = true;
+  };
+
+  draw(0);
+
+  return { texture, draw };
+}
+
 export function createChalkboardTexture(): THREE.CanvasTexture {
   const canvas = createCanvas(512, 384);
   const ctx = canvas.getContext('2d');

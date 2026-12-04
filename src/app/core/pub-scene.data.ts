@@ -1,5 +1,4 @@
 import type {
-  CharacterId,
   PubCharacter,
   PubLocation,
   PubSceneLayout,
@@ -183,7 +182,10 @@ export const PUB_CHARACTERS: readonly PubCharacter[] = [
   },
 ];
 
-/** Two round high tables on the right-hand side of the room. */
+/**
+ * Two round high tables on the right, four loose bar stools on the left and a
+ * TV mounted across the top-right corner, opposite the counter.
+ */
 export const PUB_SCENE_LAYOUT: PubSceneLayout = {
   room: {
     width: 14,
@@ -202,6 +204,22 @@ export const PUB_SCENE_LAYOUT: PubSceneLayout = {
     { id: 'table-window', x: 4.4, z: -1.1, radius: 0.74, height: 1.12, stools: 4 },
     { id: 'table-corner', x: 4.4, z: 2.7, radius: 0.74, height: 1.12, stools: 4 },
   ],
+  barStools: [
+    { x: -5.5, z: -2.1, rotationY: Math.PI / 2 },
+    { x: -5.5, z: -0.5, rotationY: Math.PI / 2 },
+    { x: -5.5, z: 1.1, rotationY: Math.PI / 2 },
+    { x: -5.5, z: 2.7, rotationY: Math.PI / 2 },
+  ],
+  tv: {
+    x: 5.0,
+    y: 2.95,
+    z: 5.0,
+    // Turned three quarters around so the screen faces the counter, making a
+    // 45° angle with each wall of the corner.
+    rotationY: (-3 * Math.PI) / 4,
+    width: 2.4,
+    height: 1.35,
+  },
 };
 
 export function getCharacterById(
@@ -209,10 +227,6 @@ export function getCharacterById(
   id: string,
 ): PubCharacter | undefined {
   return characters.find((character) => character.id === id);
-}
-
-export function characterAssetPath(id: CharacterId): string {
-  return `assets/characters/${id}.png`;
 }
 
 export function isInsideRoom(

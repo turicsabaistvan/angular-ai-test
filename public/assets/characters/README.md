@@ -1,16 +1,10 @@
-# Gránit presszó character sprites
+# Gránit presszó characters
 
-Drop optional PNG portraits here, named exactly after the character id:
+The pub scene does **not** load any image files. Every character — Csaba, Kata,
+Dénes, Robi and Jani — is drawn in code with the HTML5 `<canvas>` API and
+turned into a `THREE.CanvasTexture` billboard by
+`src/app/components/pub-scene/pub-scene.art.ts`.
 
-| File | Character |
-| --- | --- |
-| `csaba.png` | Csaba |
-| `kata.png` | Kata |
-| `denes.png` | Dénes |
-| `robi.png` | Robi |
-| `jani.png` | Jani |
-
-Each PNG should be a transparent, full-body cartoon sprite with a thick black
-outline. When a file is missing, the 3D scene generates a matching placeholder
-with the HTML5 `<canvas>` API (`THREE.CanvasTexture`), so the scene works out of
-the box.
+This folder is intentionally empty; there are no PNG sprites to drop in. The
+thick black outlines, flat colours and simple cartoon shapes that match the
+Family Guy-inspired look are all generated procedurally.

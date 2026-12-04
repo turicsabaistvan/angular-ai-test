@@ -13,7 +13,6 @@ export interface PubSceneState {
   readonly dialogueCharacter: Signal<PubCharacter | null>;
   readonly autoRotate: Signal<boolean>;
   readonly cameraMode: Signal<CameraMode>;
-  readonly drunkenness: Signal<number>;
   readonly sceneStatus: Signal<SceneStatus>;
   readonly isLoading: Signal<boolean>;
   readonly isFallback: Signal<boolean>;
@@ -24,7 +23,6 @@ export interface PubSceneState {
   setAutoRotate(value: boolean): void;
   toggleCameraMode(): void;
   setCameraMode(mode: CameraMode): void;
-  setDrunkenness(value: number): void;
   beginLoading(): void;
   markReady(): void;
   markFallback(): void;
@@ -39,7 +37,6 @@ export function createPubSceneState(
   const dialogueId = signal<CharacterId | null>(null);
   const autoRotate = signal(true);
   const cameraMode = signal<CameraMode>('overview');
-  const drunkenness = signal(0);
   const sceneStatus = signal<SceneStatus>('idle');
 
   const characterById = (id: CharacterId | null): PubCharacter | null => {
@@ -93,14 +90,6 @@ export function createPubSceneState(
     cameraMode.set(mode);
   }
 
-  function setDrunkenness(value: number): void {
-    if (!Number.isFinite(value)) {
-      return;
-    }
-
-    drunkenness.set(Math.min(1, Math.max(0, value)));
-  }
-
   function beginLoading(): void {
     sceneStatus.set('loading');
   }
@@ -118,7 +107,6 @@ export function createPubSceneState(
     dialogueId.set(null);
     autoRotate.set(true);
     cameraMode.set('overview');
-    drunkenness.set(0);
     sceneStatus.set('idle');
   }
 
@@ -128,7 +116,6 @@ export function createPubSceneState(
     dialogueCharacter,
     autoRotate: autoRotate.asReadonly(),
     cameraMode: cameraMode.asReadonly(),
-    drunkenness: drunkenness.asReadonly(),
     sceneStatus: sceneStatus.asReadonly(),
     isLoading,
     isFallback,
@@ -139,7 +126,6 @@ export function createPubSceneState(
     setAutoRotate,
     toggleCameraMode,
     setCameraMode,
-    setDrunkenness,
     beginLoading,
     markReady,
     markFallback,

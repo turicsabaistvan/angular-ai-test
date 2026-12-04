@@ -70,6 +70,13 @@ export const BLUR_ONSET = 0.45;
 
 export const MAX_BLUR_PX = 14;
 
+/**
+ * Csaba collapses at this level. Drunkenness can only reach it through the
+ * drinks Kata serves, so the collapse is always the result of an in-game
+ * order rather than a manual setting.
+ */
+export const COLLAPSE_THRESHOLD = 1;
+
 export function clampDrunkenness(value: number): number {
   if (!Number.isFinite(value)) {
     return 0;
@@ -117,6 +124,11 @@ export function getBlurPx(value: number): number {
   return Math.round(eased * MAX_BLUR_PX * 10) / 10;
 }
 
+/** True once the drunkenness level reached the collapse threshold. */
+export function getIsCollapsed(value: number): boolean {
+  return clampDrunkenness(value) >= COLLAPSE_THRESHOLD;
+}
+
 export function findDrink(id: string): Drink | undefined {
   return DRINK_MENU.find((drink) => drink.id === id);
 }
@@ -129,10 +141,10 @@ export interface GameState {
   readonly drunkennessLabel: Signal<DrunkennessLabel>;
   readonly blurPx: Signal<number>;
   readonly isBlurred: Signal<boolean>;
+  readonly isCollapsed: Signal<boolean>;
   readonly kataReaction: Signal<string | null>;
   readonly lastDrinkId: Signal<DrinkId | null>;
   readonly drinkSummary: Signal<readonly DrinkSummaryEntry[]>;
-  setDrunkenness(value: number): void;
   orderDrink(id: DrinkId): Drink | null;
   clearReaction(): void;
   reset(): void;
@@ -153,6 +165,7 @@ export function createGameState(): GameState {
   );
   const blurPx = computed(() => getBlurPx(drunkenness()));
   const isBlurred = computed(() => blurPx() > 0);
+  const isCollapsed = computed(() => getIsCollapsed(drunkenness()));
   const drinkSummary = computed<readonly DrinkSummaryEntry[]>(() => {
     const counts = new Map<DrinkId, number>();
 
@@ -167,12 +180,12 @@ export function createGameState(): GameState {
     }));
   });
 
-  function setDrunkenness(value: number): void {
-    if (!Number.isFinite(value)) {
-      return;
-    }
-
-    drunkenness.set(clampDrunkenness(value));
+  /**
+   * Drinks are the only source of drunkenness. There is deliberately no
+   * public setter: the level rises exclusively through `orderDrink`.
+   */
+  function raiseDrunkenness(amount: number): void {
+    drunkenness.set(clampDrunkenness(drunkenness() + amount));
   }
 
   function orderDrink(id: DrinkId): Drink | null {
@@ -190,7 +203,7 @@ export function createGameState(): GameState {
     };
 
     consumed.update((list) => [...list, consumedDrink]);
-    setDrunkenness(drunkenness() + drink.drunkenness);
+    raiseDrunkenness(drink.drunkenness);
     lastDrinkId.set(drink.id);
     reaction.set(DRINK_REACTIONS[drink.id]);
 
@@ -216,10 +229,10 @@ export function createGameState(): GameState {
     drunkennessLabel,
     blurPx,
     isBlurred,
+    isCollapsed,
     kataReaction: reaction.asReadonly(),
     lastDrinkId: lastDrinkId.asReadonly(),
     drinkSummary,
-    setDrunkenness,
     orderDrink,
     clearReaction,
     reset,
