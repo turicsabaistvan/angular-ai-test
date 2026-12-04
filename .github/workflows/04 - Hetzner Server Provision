@@ -1,0 +1,145 @@
+name: 04 - Hetzner Server Provision
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Terraform action (apply or destroy)"
+        required: true
+        default: "apply"
+        type: choice
+        options:
+          - apply
+          - destroy
+      server_name:
+        description: "Hetzner server name"
+        required: true
+        default: "angular-ai-hetzner"
+        type: string
+      server_type:
+        description: "Hetzner server type"
+        required: true
+        default: "cx23"
+        type: string
+      location:
+        description: "Hetzner location"
+        required: true
+        default: "fsn1"
+        type: string
+      image_url:
+        description: "Docker image URL"
+        required: true
+        default: "ghcr.io/turicsabaistvan/angular-ai-test:latest"
+        type: string
+      domain_name:
+        description: "Target HTTPS domain"
+        required: true
+        default: "angular-ai-template.turicsaba.hu"
+        type: string
+      dns_record_name:
+        description: "Cloudflare DNS record name"
+        required: true
+        default: "angular-ai-template"
+        type: string
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Validate secrets
+        env:
+          HCLOUD_TOKEN_VAL: ${{ secrets.HCLOUD_TOKEN }}
+          CF_TOKEN_VAL: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ZONE_VAL: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          SSH_KEY_VAL: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          if [ -z "$HCLOUD_TOKEN_VAL" ] || [ -z "$CF_TOKEN_VAL" ] || [ -z "$CF_ZONE_VAL" ] || [ -z "$SSH_KEY_VAL" ]; then
+            echo "ERROR: Missing required secrets (HCLOUD_TOKEN, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ZONE_ID, SSH_PRIVATE_KEY)."
+            exit 1
+          fi
+
+      - name: Restore Terraform state artifact
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: tfstate-${{ inputs.server_name }}
+          path: infra
+
+      - name: Terraform Init
+        run: terraform init
+
+      - name: Import existing Hetzner server if present
+        if: ${{ inputs.action == 'apply' }}
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          TF_VAR_hcloud_token: ${{ secrets.HCLOUD_TOKEN }}
+          TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TF_VAR_cloudflare_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          TF_VAR_ssh_private_key: ${{ secrets.SSH_PRIVATE_KEY }}
+          TF_VAR_ghcr_token: ${{ secrets.GITHUB_TOKEN }}
+          TF_VAR_ghcr_user: ${{ github.actor }}
+          TF_VAR_image_url: ${{ inputs.image_url }}
+          TF_VAR_domain_name: ${{ inputs.domain_name }}
+          TF_VAR_dns_record_name: ${{ inputs.dns_record_name }}
+          TF_VAR_server_name: ${{ inputs.server_name }}
+          TF_VAR_server_type: ${{ inputs.server_type }}
+          TF_VAR_location: ${{ inputs.location }}
+        run: |
+          set -e
+          if terraform state show hcloud_server.app >/dev/null 2>&1; then
+            echo "hcloud_server.app already in state."
+            exit 0
+          fi
+
+          SERVER_ID=$(curl -sf -H "Authorization: Bearer ${HCLOUD_TOKEN}" \
+            "https://api.hetzner.cloud/v1/servers?name=${{ inputs.server_name }}" \
+            | jq -r '.servers[0].id // empty')
+
+          if [ -n "$SERVER_ID" ]; then
+            echo "Found existing server '${{ inputs.server_name }}' (ID: $SERVER_ID). Importing..."
+            terraform import hcloud_server.app "$SERVER_ID"
+          else
+            echo "Server '${{ inputs.server_name }}' does not exist yet. Will create."
+          fi
+
+      - name: Terraform Apply or Destroy
+        env:
+          TF_VAR_hcloud_token: ${{ secrets.HCLOUD_TOKEN }}
+          TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TF_VAR_cloudflare_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          TF_VAR_ssh_private_key: ${{ secrets.SSH_PRIVATE_KEY }}
+          TF_VAR_ghcr_token: ${{ secrets.GITHUB_TOKEN }}
+          TF_VAR_ghcr_user: ${{ github.actor }}
+          TF_VAR_image_url: ${{ inputs.image_url }}
+          TF_VAR_domain_name: ${{ inputs.domain_name }}
+          TF_VAR_dns_record_name: ${{ inputs.dns_record_name }}
+          TF_VAR_server_name: ${{ inputs.server_name }}
+          TF_VAR_server_type: ${{ inputs.server_type }}
+          TF_VAR_location: ${{ inputs.location }}
+        run: |
+          set -e
+          if [ "${{ inputs.action }}" = "destroy" ]; then
+            terraform destroy -auto-approve
+          else
+            terraform apply -auto-approve
+            terraform output
+          fi
+
+      - name: Save Terraform state artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfstate-${{ inputs.server_name }}
+          path: |
+            infra/terraform.tfstate
+            infra/terraform.tfstate.backup
+          if-no-files-found: ignore
