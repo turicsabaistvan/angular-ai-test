@@ -26,9 +26,15 @@ export class GameStateService implements GameState {
   readonly kataReaction = this.state.kataReaction;
   readonly lastDrinkId = this.state.lastDrinkId;
   readonly drinkSummary = this.state.drinkSummary;
+  readonly spentTotal = this.state.spentTotal;
+  readonly soberingProgress = this.state.soberingProgress;
 
   orderDrink(id: DrinkId): Drink | null {
     return this.state.orderDrink(id);
+  }
+
+  passTime(seconds: number): void {
+    this.state.passTime(seconds);
   }
 
   clearReaction(): void {

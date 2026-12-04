@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CSABA_START_POSITION,
   PUB_CHARACTERS,
+  PUB_EXTERIOR,
   PUB_LOCATION,
   PUB_SCENE_LAYOUT,
   characterNames,
   getCharacterById,
+  getDoorwayPoints,
+  getSceneArea,
+  isInsideDoorway,
+  isInsideExterior,
   isInsideRoom,
 } from '../../src/app/core/pub-scene.data';
 
@@ -69,10 +75,37 @@ describe('PUB_CHARACTERS', () => {
     expect(jani?.look.height).toBeLessThan(robi?.look.height ?? 0);
   });
 
-  it('places every character inside the pub', () => {
+  it('starts Csaba outside while the regulars wait inside the pub', () => {
+    const csaba = getCharacterById(PUB_CHARACTERS, 'csaba');
+
+    expect(csaba?.position).toEqual(CSABA_START_POSITION);
+    expect(isInsideExterior(PUB_SCENE_LAYOUT, CSABA_START_POSITION)).toBe(true);
+    expect(getSceneArea(PUB_SCENE_LAYOUT, CSABA_START_POSITION)).toBe('street');
+
     for (const character of PUB_CHARACTERS) {
+      if (character.id === 'csaba') {
+        continue;
+      }
+
       expect(isInsideRoom(PUB_SCENE_LAYOUT, character.position)).toBe(true);
+      expect(getSceneArea(PUB_SCENE_LAYOUT, character.position)).toBe(
+        'interior',
+      );
     }
+  });
+
+  it('gives every character a pub personality', () => {
+    const personalities = Object.fromEntries(
+      PUB_CHARACTERS.map((character) => [
+        character.id,
+        character.personality,
+      ]),
+    );
+
+    expect(personalities['kata']).toBe('kedves');
+    expect(personalities['denes']).toBe('okoskodó');
+    expect(personalities['robi']).toBe('vicces');
+    expect(personalities['jani']).toBe('vicces');
   });
 
   it('returns undefined for an unknown character', () => {
@@ -143,5 +176,75 @@ describe('PUB_SCENE_LAYOUT', () => {
     expect(isInsideRoom(PUB_SCENE_LAYOUT, { x: 0, z: 0 })).toBe(true);
     expect(isInsideRoom(PUB_SCENE_LAYOUT, { x: 100, z: 0 })).toBe(false);
     expect(isInsideRoom(PUB_SCENE_LAYOUT, { x: 0, z: -100 })).toBe(false);
+  });
+});
+
+describe('PUB_EXTERIOR', () => {
+  it('describes a ten-storey panel house with the pub on its right edge', () => {
+    const { panelHouse, frontage } = PUB_SCENE_LAYOUT.exterior;
+
+    expect(panelHouse.floors).toBe(10);
+    expect(panelHouse.width).toBeGreaterThan(frontage.width);
+    // The pub frontage ends exactly at the right edge of the house.
+    expect(frontage.right).toBe(panelHouse.x + panelHouse.width / 2);
+    expect(PUB_EXTERIOR).toBe(PUB_SCENE_LAYOUT.exterior);
+  });
+
+  it('splits the pub frontage into a left door and a right window', () => {
+    const { frontage } = PUB_SCENE_LAYOUT.exterior;
+
+    expect(frontage.doorShare).toBe(0.5);
+    expect(frontage.windowShare).toBe(0.5);
+    expect(frontage.doorShare + frontage.windowShare).toBe(1);
+    expect(frontage.doorCenterX).toBeLessThan(0);
+    expect(frontage.windowCenterX).toBeGreaterThan(0);
+    expect(frontage.sign.toLowerCase()).toContain('tudás centrum');
+  });
+
+  it('places four round outdoor tables with four chairs each', () => {
+    const tables = PUB_SCENE_LAYOUT.exterior.tables;
+
+    expect(tables).toHaveLength(4);
+    expect(new Set(tables.map((table) => table.id)).size).toBe(4);
+
+    for (const table of tables) {
+      expect(table.chairs).toBe(4);
+      expect(table.radius).toBeGreaterThan(0.4);
+      expect(table.z).toBeGreaterThan(
+        PUB_SCENE_LAYOUT.exterior.sidewalk.zEnd,
+      );
+      expect(isInsideExterior(PUB_SCENE_LAYOUT, table)).toBe(true);
+    }
+  });
+
+  it('puts exactly two trees to the right of the panel house', () => {
+    const trees = PUB_SCENE_LAYOUT.exterior.trees;
+    const rightEdge =
+      PUB_SCENE_LAYOUT.exterior.panelHouse.x +
+      PUB_SCENE_LAYOUT.exterior.panelHouse.width / 2;
+
+    expect(trees).toHaveLength(2);
+
+    for (const tree of trees) {
+      expect(tree.x).toBeGreaterThan(rightEdge);
+      expect(tree.height).toBeGreaterThan(2);
+    }
+  });
+
+  it('places a bus stop after the sidewalk', () => {
+    const { busStop, sidewalk, panelHouse } = PUB_SCENE_LAYOUT.exterior;
+
+    expect(busStop.sign).toContain('BUSZ');
+    expect(busStop.x).toBeGreaterThan(sidewalk.xEnd);
+    expect(busStop.z).toBeGreaterThan(panelHouse.frontZ);
+  });
+
+  it('joins the street and the interior through a doorway', () => {
+    const points = getDoorwayPoints(PUB_SCENE_LAYOUT);
+
+    expect(isInsideDoorway(PUB_SCENE_LAYOUT, points.outside)).toBe(true);
+    expect(isInsideDoorway(PUB_SCENE_LAYOUT, points.inside)).toBe(true);
+    expect(getSceneArea(PUB_SCENE_LAYOUT, points.outside)).toBe('street');
+    expect(getSceneArea(PUB_SCENE_LAYOUT, points.inside)).toBe('interior');
   });
 });

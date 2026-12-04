@@ -1,6 +1,15 @@
 import { computed, signal, type Signal } from '@angular/core';
 
-export type DrinkId = 'sor' | 'fraccs' | 'palinka' | 'szodaviz';
+export type DrinkId =
+  | 'unikum'
+  | 'gin'
+  | 'whisky'
+  | 'vodka'
+  | 'sor'
+  | 'fraccs'
+  | 'hubertus'
+  | 'palinka'
+  | 'szodaviz';
 
 export type DrunkennessLabel =
   | 'Józan'
@@ -13,6 +22,8 @@ export interface Drink {
   readonly id: DrinkId;
   readonly name: string;
   readonly description: string;
+  /** Price of one serving on the pub's drinks menu, in Hungarian forints. */
+  readonly price: number;
   /** How much this drink raises the 0–1 drunkenness level. */
   readonly drunkenness: number;
 }
@@ -20,6 +31,7 @@ export interface Drink {
 export interface ConsumedDrink {
   readonly id: DrinkId;
   readonly name: string;
+  readonly price: number;
   readonly drunkenness: number;
   readonly orderedAt: number;
 }
@@ -30,40 +42,97 @@ export interface DrinkSummaryEntry {
   readonly count: number;
 }
 
-/** Everything Kata can serve at the bar. `szodaviz` is the sober option. */
+/**
+ * Everything Kata can serve at the bar. The list is a proper pub menu: every
+ * entry carries its price in forints, and `szodaviz` remains the sober option.
+ */
 export const DRINK_MENU: readonly Drink[] = [
+  {
+    id: 'unikum',
+    name: 'Unikum',
+    description: 'Keserű gyógylikőr, rövidre',
+    price: 890,
+    drunkenness: 0.2,
+  },
+  {
+    id: 'gin',
+    name: 'Gin',
+    description: 'Tiszta, jégkockával',
+    price: 990,
+    drunkenness: 0.24,
+  },
+  {
+    id: 'whisky',
+    name: 'Whisky',
+    description: 'Füstös single malt',
+    price: 1290,
+    drunkenness: 0.26,
+  },
+  {
+    id: 'vodka',
+    name: 'Vodka',
+    description: 'Hideg, citromkarikával',
+    price: 990,
+    drunkenness: 0.27,
+  },
   {
     id: 'sor',
     name: 'Sör',
     description: 'Hideg csapolt világos',
+    price: 690,
     drunkenness: 0.14,
   },
   {
     id: 'fraccs',
     name: 'Fröccs',
     description: 'Fehérbor szódával',
+    price: 790,
     drunkenness: 0.11,
+  },
+  {
+    id: 'hubertus',
+    name: 'Hubertus',
+    description: 'Erdei fűszernövényes likőr',
+    price: 1090,
+    drunkenness: 0.18,
   },
   {
     id: 'palinka',
     name: 'Pálinka',
     description: 'Házi barack, rövidre',
+    price: 850,
     drunkenness: 0.22,
   },
   {
     id: 'szodaviz',
     name: 'Szódavíz',
     description: 'Buborékos józanság',
+    price: 290,
     drunkenness: 0,
   },
 ];
 
 export const DRINK_REACTIONS: Readonly<Record<DrinkId, string>> = {
+  unikum: 'Unikum? Keserű, mint egy rossz házasság, de legalább melegít.',
+  gin: 'Gin, jéggel. Vigyázz, ez nem limonádé, hiába kék a palack.',
+  whisky: 'Whisky. Egy korty, két sóhaj, három rossz döntés.',
+  vodka: 'Vodka tiszta. Utána a tükör is elnézést kér.',
   sor: 'Egy hideg sört hozok. Vigyázz, mert holnap korán kezdesz!',
   fraccs: 'Fröccs? Nyári esték klasszikusa, máris töltöm.',
+  hubertus: 'Hubertus! Ez már majdnem erdei séta, csak kabát nélkül.',
   palinka: 'Pálinka! Hát nem kérsz hozzá egy korty szódát?',
   szodaviz: 'Szódavíz? Rendben, valakinek józannak kell maradnia.',
 };
+
+/**
+ * After an order Csaba gets this many seconds of grace before his level starts
+ * dropping. Continuous drinking resets the timer, so only a pause lets him
+ * sober up.
+ */
+export const SOBERING_DELAY_SECONDS = 8;
+
+/** How much drunkenness drains per second once the grace period is over. */
+export const SOBERING_PER_SECOND = 0.035;
 
 /** The blur effect starts above this level and ramps up to `MAX_BLUR_PX`. */
 export const BLUR_ONSET = 0.45;
@@ -145,7 +214,16 @@ export interface GameState {
   readonly kataReaction: Signal<string | null>;
   readonly lastDrinkId: Signal<DrinkId | null>;
   readonly drinkSummary: Signal<readonly DrinkSummaryEntry[]>;
+  /** Total amount Csaba has spent on drinks so far, in forints. */
+  readonly spentTotal: Signal<number>;
+  /** Seconds spent since the last order, capped at the sobering delay. */
+  readonly soberingProgress: Signal<number>;
   orderDrink(id: DrinkId): Drink | null;
+  /**
+   * Advances the in-game clock. Once {@link SOBERING_DELAY_SECONDS} have
+   * passed since the last order, the drunkenness level drains gradually.
+   */
+  passTime(seconds: number): void;
   clearReaction(): void;
   reset(): void;
 }
@@ -155,7 +233,14 @@ export function createGameState(): GameState {
   const drunkenness = signal(0);
   const lastDrinkId = signal<DrinkId | null>(null);
   const reaction = signal<string | null>(null);
+  const timeSinceDrink = signal(0);
 
+  const spentTotal = computed(() =>
+    consumed().reduce((sum, drink) => sum + drink.price, 0),
+  );
+  const soberingProgress = computed(() =>
+    Math.min(timeSinceDrink(), SOBERING_DELAY_SECONDS),
+  );
   const drinksCount = computed(() => consumed().length);
   const drunkennessPercent = computed(() =>
     Math.round(drunkenness() * 100),
@@ -198,16 +283,48 @@ export function createGameState(): GameState {
     const consumedDrink: ConsumedDrink = {
       id: drink.id,
       name: drink.name,
+      price: drink.price,
       drunkenness: drink.drunkenness,
       orderedAt: Date.now(),
     };
 
     consumed.update((list) => [...list, consumedDrink]);
     raiseDrunkenness(drink.drunkenness);
+    // A fresh order restarts the sobering grace period: Csaba only sobers up
+    // when he stops drinking.
+    timeSinceDrink.set(0);
     lastDrinkId.set(drink.id);
     reaction.set(DRINK_REACTIONS[drink.id]);
 
     return drink;
+  }
+
+  /**
+   * Anything time-based (the scene render loop) feeds the elapsed seconds here.
+   * Drunkenness never rises from the clock; it only drains once the grace
+   * period after the last drink has passed.
+   */
+  function passTime(seconds: number): void {
+    if (!Number.isFinite(seconds) || seconds <= 0) {
+      return;
+    }
+
+    const elapsed = seconds;
+    const previous = timeSinceDrink();
+    const next = Math.min(previous + elapsed, SOBERING_DELAY_SECONDS);
+    const soberingSeconds = previous >= SOBERING_DELAY_SECONDS
+      ? elapsed
+      : Math.max(0, previous + elapsed - SOBERING_DELAY_SECONDS);
+
+    timeSinceDrink.set(next);
+
+    if (soberingSeconds <= 0 || drunkenness() <= 0) {
+      return;
+    }
+
+    drunkenness.update((level) =>
+      clampDrunkenness(level - soberingSeconds * SOBERING_PER_SECOND),
+    );
   }
 
   function clearReaction(): void {
@@ -219,6 +336,7 @@ export function createGameState(): GameState {
     drunkenness.set(0);
     lastDrinkId.set(null);
     reaction.set(null);
+    timeSinceDrink.set(0);
   }
 
   return {
@@ -233,7 +351,10 @@ export function createGameState(): GameState {
     kataReaction: reaction.asReadonly(),
     lastDrinkId: lastDrinkId.asReadonly(),
     drinkSummary,
+    spentTotal,
+    soberingProgress,
     orderDrink,
+    passTime,
     clearReaction,
     reset,
   };

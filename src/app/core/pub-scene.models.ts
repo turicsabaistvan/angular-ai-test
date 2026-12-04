@@ -46,6 +46,8 @@ export interface PubCharacter {
   readonly id: CharacterId;
   readonly name: string;
   readonly role: string;
+  /** Kata is kind, Dénes pedantic, Robi and Jani are the pub jokers. */
+  readonly personality: string;
   readonly description: string;
   readonly quote: string;
   readonly look: CharacterLook;
@@ -98,6 +100,89 @@ export interface PubBarSpec {
   readonly z: number;
 }
 
+export interface PanelHouseSpec {
+  /** Centre of the building footprint on the X axis. */
+  readonly x: number;
+  readonly z: number;
+  readonly width: number;
+  readonly depth: number;
+  /** Number of residential floors above the ground floor. */
+  readonly floors: number;
+  readonly floorHeight: number;
+  readonly groundHeight: number;
+  /** Z of the street-facing facade; the pub interior sits behind it. */
+  readonly frontZ: number;
+}
+
+export interface PubFrontageSpec {
+  /** The pub occupies the right-most part of the panel house ground floor. */
+  readonly width: number;
+  readonly left: number;
+  readonly right: number;
+  /** Half of the frontage is the entrance, the other half is the window. */
+  readonly doorShare: number;
+  readonly windowShare: number;
+  readonly doorWidth: number;
+  readonly doorHeight: number;
+  readonly doorCenterX: number;
+  readonly windowWidth: number;
+  readonly windowHeight: number;
+  readonly windowCenterX: number;
+  /** Clearly visible sign above the entrance. */
+  readonly sign: string;
+}
+
+/** A round outdoor table with four chairs, standing after the pavement. */
+export interface OutdoorTableSpec {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+  readonly height: number;
+  readonly chairs: number;
+}
+
+export interface TreeSpec {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly height: number;
+  readonly crownRadius: number;
+}
+
+export interface BusStopSpec {
+  readonly x: number;
+  readonly z: number;
+  readonly width: number;
+  readonly depth: number;
+  readonly roofHeight: number;
+  readonly sign: string;
+}
+
+export interface PubExteriorSpec {
+  readonly panelHouse: PanelHouseSpec;
+  readonly frontage: PubFrontageSpec;
+  readonly walkable: {
+    readonly minX: number;
+    readonly maxX: number;
+    readonly maxZ: number;
+  };
+  readonly sidewalk: {
+    readonly zStart: number;
+    readonly zEnd: number;
+    readonly xStart: number;
+    readonly xEnd: number;
+  };
+  /** Four small round tables with four chairs each, past the pavement. */
+  readonly tables: readonly OutdoorTableSpec[];
+  /** Exactly two trees to the right of the panel house. */
+  readonly trees: readonly TreeSpec[];
+  readonly busStop: BusStopSpec;
+}
+
+/** Where Csaba is standing: on the street or inside the Gránit presszó. */
+export type SceneArea = 'street' | 'interior';
+
 export interface PubSceneLayout {
   readonly room: PubSceneRoom;
   readonly bar: PubBarSpec;
@@ -106,6 +191,8 @@ export interface PubSceneLayout {
   readonly barStools: readonly PubStoolSpec[];
   /** TV in the top-right corner facing the counter, angled at 45°. */
   readonly tv: PubTvSpec;
+  /** Street, panel house, bus stop and outdoor seating in front of the pub. */
+  readonly exterior: PubExteriorSpec;
 }
 
 export interface PubLocation {

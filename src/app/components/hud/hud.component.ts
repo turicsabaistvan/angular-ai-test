@@ -30,10 +30,23 @@ import { GameStateService } from '../../services/game-state.service';
         <span class="hud-divider" aria-hidden="true"></span>
 
         <span class="hud-stat">
+          <span class="hud-label">Költés</span>
+          <span class="hud-value" data-testid="hud-spent">
+            {{ spentTotal() }} Ft
+          </span>
+        </span>
+
+        <span class="hud-divider" aria-hidden="true"></span>
+
+        <span class="hud-stat">
           <span class="hud-label">Részegség</span>
           <span class="hud-value" data-testid="hud-drunkenness">
             {{ drunkennessPercent() }}%
           </span>
+        </span>
+
+        <span class="hud-state" data-testid="hud-drunkenness-label">
+          {{ drunkennessLabel() }}
         </span>
 
         <span
@@ -45,10 +58,6 @@ import { GameStateService } from '../../services/game-state.service';
           [attr.aria-valuenow]="drunkennessPercent()"
         >
           <span class="hud-meter-fill" [style.width.%]="drunkennessPercent()"></span>
-        </span>
-
-        <span class="hud-state" data-testid="hud-drunkenness-label">
-          {{ drunkennessLabel() }}
         </span>
 
         @if (drinkSummary().length > 0) {
@@ -94,7 +103,7 @@ import { GameStateService } from '../../services/game-state.service';
         flex-wrap: wrap;
         align-items: center;
         gap: 0.3rem 0.55rem;
-        max-width: min(24rem, calc(100% - 11rem));
+        max-width: min(34rem, calc(100% - 11rem));
         padding: 0.4rem 0.7rem;
         border: 1px solid rgba(201, 161, 95, 0.42);
         border-radius: 999px;
@@ -210,6 +219,7 @@ export class HudComponent {
 
   protected readonly drinksCount = this.gameState.drinksCount;
   protected readonly drinkSummary = this.gameState.drinkSummary;
+  protected readonly spentTotal = this.gameState.spentTotal;
   protected readonly drunkennessPercent = this.gameState.drunkennessPercent;
   protected readonly drunkennessLabel = this.gameState.drunkennessLabel;
   protected readonly blurPx = this.gameState.blurPx;
