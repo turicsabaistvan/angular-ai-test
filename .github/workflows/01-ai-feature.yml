@@ -1,48 +1,137 @@
-name: 01 - AI Feature Implementation
+name: 01 - AI Feature Implementation & Pages Deploy
+
 on:
   issues:
-    types: [labeled]
+    types: [opened, labeled]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: "Issue number to implement"
+        required: true
+        type: string
+
+concurrency:
+  group: ai-issue-${{ github.event.issue.number || inputs.issue_number }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
   issues: write
   pull-requests: write
+  pages: write
+  id-token: write
 
 jobs:
-  implement:
-    if: github.event.label.name == 'ai-dev'
+  implement-issue:
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      github.event.action == 'opened' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'ai-dev')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: Install dependencies & Claude Code
+      - name: Install dependencies and Claude Code
         run: |
+          set -e
           if [ -f package.json ]; then npm ci; fi
           npm install -g @anthropic-ai/claude-code
 
-      - name: Create feature branch
-        run: |
-          git config user.name "ai-dev-bot"
-          git config user.email "ai-bot@turicsaba.hu"
-          git checkout -b "feat/issue-${{ github.event.issue.number }}"
-
-      - name: Run Claude Code with DeepSeek
+      - name: Implement issue via Claude Code
+        id: ai_impl
         env:
           ANTHROPIC_BASE_URL: https://api.deepseek.com/anthropic
           ANTHROPIC_AUTH_TOKEN: ${{ secrets.DEEPSEEK_API_KEY }}
           ANTHROPIC_MODEL: deepseek-chat
           ANTHROPIC_SMALL_FAST_MODEL: deepseek-chat
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
         run: |
-          claude -p "Implement GitHub Issue #${{ github.event.issue.number }}: ${{ github.event.issue.title }}. Details: ${{ github.event.issue.body }}. Write code and tests, then ensure tests pass." \
+          set -e
+
+          if [ -z "$ISSUE_NUMBER" ]; then
+            echo "ERROR: ISSUE_NUMBER is empty."
+            exit 1
+          fi
+
+          BRANCH="feat/issue-${ISSUE_NUMBER}"
+          git checkout -B "$BRANCH"
+
+          PROMPT="You MUST modify the codebase files directly using Edit/Write tools (do not just explain). Read CLAUDE.md if present. Implement GitHub Issue #${ISSUE_NUMBER}: '${ISSUE_TITLE}'. Details: ${ISSUE_BODY}. Ensure the Angular application builds cleanly as a static site (e.g. ng build / npm run build) with output placed in ./out (including ./out/index.html), and verify lint, tsc, and tests."
+
+          claude -p "$PROMPT" \
             --allowedTools "Bash,Edit,Write,Read,Glob,Grep"
 
-      - name: Commit and push branch
-        run: |
+          git checkout -- .github/workflows/ 2>/dev/null || true
+          git config user.name "ai-dev-bot"
+          git config user.email "ai-bot@turicsaba.hu"
           git add .
-          git commit -m "feat: implement issue #${{ github.event.issue.number }}" || exit 0
-          git push -u origin "feat/issue-${{ github.event.issue.number }}"
+
+          if git diff --cached --quiet; then
+            echo "ERROR: Claude Code did not modify any files. Stopping pipeline."
+            exit 1
+          fi
+
+          git commit -m "feat: implement issue #${ISSUE_NUMBER}"
+          git push -u origin "$BRANCH" --force
+
+          npm run lint
+          npx tsc --noEmit
+          npm test
+
+          EXISTING_PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+          if [ -z "$EXISTING_PR" ]; then
+            gh pr create --base main --head "$BRANCH" \
+              --title "feat: implement issue #${ISSUE_NUMBER}" \
+              --body "Automated implementation for #${ISSUE_NUMBER}."$'\n\n'"Closes #${ISSUE_NUMBER}"
+          fi
+
+      - name: Build static site for GitHub Pages
+        id: build_pages
+        if: steps.ai_impl.outcome == 'success'
+        env:
+          GITHUB_PAGES: "true"
+        run: |
+          set -e
+          npm run build
+
+          if [ ! -f "out/index.html" ]; then
+            mkdir -p out
+            BROWSER_DIR=$(find dist -maxdepth 3 -name "index.html" -path "*/browser/*" -exec dirname {} \; | head -n 1)
+            if [ -n "$BROWSER_DIR" ]; then
+              cp -r "$BROWSER_DIR"/* out/
+            elif [ -d "dist" ]; then
+              cp -r dist/* out/
+            fi
+          fi
+
+          if [ -f "out/index.html" ]; then
+            echo "has_out=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ERROR: out/index.html not found after build."
+            exit 1
+          fi
+
+      - name: Configure GitHub Pages
+        if: steps.build_pages.outputs.has_out == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Upload site artifact to GitHub Pages
+        if: steps.build_pages.outputs.has_out == 'true'
+        id: upload_pages_artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./out
+
+      - name: Deploy site to GitHub Pages
+        if: steps.build_pages.outputs.has_out == 'true' && steps.upload_pages_artifact.outcome == 'success'
+        id: deployment
+        uses: actions/deploy-pages@v4
