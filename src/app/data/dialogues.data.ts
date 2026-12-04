@@ -66,10 +66,18 @@ export interface DialoguePrompt {
   readonly topic?: string;
 }
 
+/** The pub persona each regular plays in every conversation. */
+export type CharacterPersonality =
+  | 'kedves'
+  | 'okoskodó'
+  | 'vicces';
+
 export interface CharacterDialogue {
   readonly characterId: DialogueGuestId;
   readonly name: string;
   readonly role: string;
+  /** Kata is kind, Dénes a know-it-all, Robi and Jani are the jokers. */
+  readonly personality: CharacterPersonality;
   /**
    * Conversation openers. Re-opening a character walks to the next prompt in
    * the list, so the same regular never greets Csaba twice with the same story.
@@ -84,6 +92,7 @@ export const CHARACTER_DIALOGUES: readonly CharacterDialogue[] = [
     characterId: 'kata',
     name: 'Kata',
     role: 'csapos',
+    personality: 'kedves',
     prompts: [
       {
         id: 'kata-topic-pult',
@@ -284,6 +293,49 @@ export const CHARACTER_DIALOGUES: readonly CharacterDialogue[] = [
             text: 'Rendben, talán tényleg ideje hazamenni.',
             reaction:
               'Ez a legjobb mondat, amit ma hallottam tőled. A következő sört már a saját hűtődben keresd, ott legalább nem én mosom el.',
+          },
+        ],
+      },
+      {
+        id: 'kata-topic-udvozles',
+        topic: 'Kedves kocsmai fogadtatás',
+        text: 'Isten hozott a Gránitban, Csaba! Az itallap a pultra van írva, a jókedv pedig ingyen jár.',
+        lines: [
+          'Isten hozott a Gránitban, Csaba! Az itallap a pultra van írva, a jókedv pedig ingyen jár.',
+          'Ha nem tudod, mit válassz, kérdezz nyugodtan. Én nem sietek, a sör pedig addig hűvös marad, amíg meg nem beszéljük.',
+          'A törzsvendégek közül Dénes okoskodik, Robi és Jani meg viccelődik. Te csak ülj le, és érezd jól magad nálunk.',
+        ],
+        drunkenText:
+          'Isten hozott, Csaba! Az itallap ma kicsit táncol a szemed előtt, de nyugodtan kérdezz, én türelmes csapos vagyok.',
+        drunkenLines: [
+          'Isten hozott, Csaba! Az itallap ma kicsit táncol a szemed előtt, de nyugodtan kérdezz, én türelmes csapos vagyok.',
+          'Ha nem tudod, mit válassz, mondd csak azt, mihez van kedved: valami keserűhöz, valami erőshez vagy csak egy kisfröccshöz.',
+          'A többiek megint a sarokban nevetnek, de ígérem, rajtad nem fognak. Legfeljebb a következő körön.',
+        ],
+        choices: [
+          {
+            id: 'kata-udvozles-unikum',
+            text: 'Köszönöm, Kata. Egy Unikumot kérek, ha már itt vagyok.',
+            reaction:
+              'Hozom. Unikumot csak lassan, apró kortyokban, mert ez a likőr nem siet, és téged sem enged sietni.',
+          },
+          {
+            id: 'kata-udvozles-hubertus',
+            text: 'Milyen a Hubertus? Még soha nem kóstoltam.',
+            reaction:
+              'Erdei fűszerek, egy kis melegség, és egy olyan utóíz, ami alapján az ember elhiszi, hogy túlélte a napot. Kóstold meg, nem fogsz csalódni.',
+          },
+          {
+            id: 'kata-udvozles-kedes',
+            text: 'Kedves vagy, ahogy mindig.',
+            reaction:
+              'Jó vendéghez jó csapos jár. Ez nem üzleti számítás, csak egyszerű kocsmai szabály.',
+          },
+          {
+            id: 'kata-udvozles-torzs',
+            text: 'Kik a mai törzsvendégek?',
+            reaction:
+              'Dénes a pult mellett okoskodik, Robi a sarokasztalnál viccel, Jani pedig mindenkinek mesél. Ha hozzájuk szólsz, figyelj oda: a jó kocsmai sztori mindig kétszer annyit ér, mint a hivatalos hír.',
           },
         ],
       },
@@ -592,6 +644,7 @@ export const CHARACTER_DIALOGUES: readonly CharacterDialogue[] = [
     characterId: 'denes',
     name: 'Dénes',
     role: 'törzsvendég',
+    personality: 'okoskodó',
     prompts: [
       {
         id: 'denes-espresso',
@@ -770,6 +823,49 @@ export const CHARACTER_DIALOGUES: readonly CharacterDialogue[] = [
           },
         ],
       },
+      {
+        id: 'denes-topic-itallap',
+        topic: 'Az itallap tudománya',
+        text: 'Csaba, az itallap nem véletlen sorrendben van. Minden italnak megvan a maga helye, csak a laikusok nem látják.',
+        lines: [
+          'Csaba, az itallap nem véletlen sorrendben van. Minden italnak megvan a maga helye, csak a laikusok nem látják.',
+          'Az Unikumot például nem azért isszák rövidebbre, mert keserű, hanem mert a gyógynövények így fejtik ki a hatásukat. Ezt a patikában is így csinálják.',
+          'A whisky meg egyenesen arról híres, hogy minél lassabban iszod, annál okosabbnak érzed magad. Ez nem tudomány, ez tapasztalat. Az enyém.',
+        ],
+        drunkenText:
+          'Csaba, az itallap sorrendje nem véletlen. Minden italnak megvan a helye, még ha a szemed most három példányban is látja.',
+        drunkenLines: [
+          'Csaba, az itallap sorrendje nem véletlen. Minden italnak megvan a helye, még ha a szemed most három példányban is látja.',
+          'Az Unikumot azért isszák rövidre, mert a gyógynövények így hatnak. Ezt már legalább négyszer elmagyaráztam neked, de én türelmes ember vagyok.',
+          'A whisky meg attól okosít, hogy lassan iszod. Legalábbis én lassan iszom, és nézd meg, milyen okos vagyok.',
+        ],
+        choices: [
+          {
+            id: 'denes-itallap-whisky',
+            text: 'Akkor a whisky a legokosabb ital?',
+            reaction:
+              'Nem az ital okos, hanem az, aki mértékkel issza. De ha a pultnál kell választani, a whisky legalább nem hazudik azzal, hogy gyümölcslének néz ki.',
+          },
+          {
+            id: 'denes-itallap-gin',
+            text: 'A ginhez miért kell uborka?',
+            reaction:
+              'Citrom és uborka is mehet bele, de a lényeg a boróka. A többi csak díszlet, mint a presszóban a régi plakát. Nekem erről van egy elméletem is, ha érdekel.',
+          },
+          {
+            id: 'denes-itallap-vodka',
+            text: 'Szerintem a vodka teljesen íztelen.',
+            reaction:
+              'Pontosan. Az íztelenség pedig a legnehezebb dolog a világon, mert mindenki azt hiszi, hogy könnyű. Ezért iszik mindenki hozzá valamit, hogy legyen mire hivatkozni.',
+          },
+          {
+            id: 'denes-itallap-okoskodas',
+            text: 'Dénes, te tényleg mindent jobban tudsz.',
+            reaction:
+              'Nem mindent. Csak azt, ami a kocsmában elhangzik. A világ többi részéről ugyanolyan keveset tudok, mint bárki más, csak én ezt ritkán ismerem el.',
+          },
+        ],
+      },
     ],
     nodes: [
       {
@@ -884,6 +980,7 @@ export const CHARACTER_DIALOGUES: readonly CharacterDialogue[] = [
     characterId: 'jani',
     name: 'Jani',
     role: 'vendég',
+    personality: 'vicces',
     prompts: [
       {
         id: 'jani-reading',
@@ -1058,6 +1155,49 @@ export const CHARACTER_DIALOGUES: readonly CharacterDialogue[] = [
           },
         ],
       },
+      {
+        id: 'jani-topic-kocsma-vicc',
+        topic: 'A kocsma és a szék',
+        text: 'Bejöttem a Gránitba, és megkérdeztem Katát: van-e szabad szék? Azt mondta, van, csak azt nem mondta, melyik kocsmában.',
+        lines: [
+          'Bejöttem a Gránitba, és megkérdeztem Katát: van-e szabad szék? Azt mondta, van, csak azt nem mondta, melyik kocsmában.',
+          'Erre leültem a sarokba. Robi szerint ez azért van, mert a szék és én ugyanabban az irányban dőlünk, csak más sebességgel.',
+          'Dénes erre azt mondta, hogy a szék dőlésszöge matematikailag is alátámasztható. Én meg azt mondtam, hogy akkor a szék is okosabb, mint én, és átadtam neki a helyet.',
+        ],
+        drunkenText:
+          'Bejöttem, és megkérdeztem Katát: van-e szabad szék? Azt mondta, van, csak a szoba forgott, és nem tudtam eldönteni, melyik szék hova tartozik.',
+        drunkenLines: [
+          'Bejöttem, és megkérdeztem Katát: van-e szabad szék? Azt mondta, van, csak a szoba forgott, és nem tudtam eldönteni, melyik szék hova tartozik.',
+          'Robi szerint ez azért van, mert a szék és én ugyanabban az irányban dőlünk, csak most már én dőlök jobban.',
+          'Dénes erre azt mondta, hogy a szék dőlésszöge matematikailag is alátámasztható. Én meg azt mondtam, hogy akkor a szék is okosabb, mint én, és átadtam neki a helyet. A szék elfogadta.',
+        ],
+        choices: [
+          {
+            id: 'jani-vicc-szek',
+            text: 'Akkor most melyik széken ülsz?',
+            reaction:
+              'Azon, amelyik nem dőlt még el. De ez a helyzet óránként változik, úgyhogy maradj a közelben, hátha melletted szabadul fel egy.',
+          },
+          {
+            id: 'jani-vicc-rob',
+            text: 'Robi már megint a sarokasztalnál mesél?',
+            reaction:
+              'Igen. A sarokasztal azért van, mert a fal megtartja a poharat, a történet meg engem. Robi szerint ez a kocsmai egyensúly törvénye.',
+          },
+          {
+            id: 'jani-vicc-kata',
+            text: 'Kata szerint te vagy a legjobb vendég.',
+            reaction:
+              'Kata mindenkinek ezt mondja, de én elhiszem neki. Ez a csaposok legnagyobb hatalma: elhitetik veled, hogy a következő kör még jó ötlet.',
+          },
+          {
+            id: 'jani-vicc-fröccs',
+            text: 'Egy fröccs mellett még a rossz vicc is jobb.',
+            reaction:
+              'Pontosan. A fröccs nem jobbá teszi a viccet, csak hosszabb ideig bírod hallgatni. Ez a kocsmai humor alapképlete.',
+          },
+        ],
+      },
     ],
     nodes: [
       {
@@ -1173,6 +1313,7 @@ export const CHARACTER_DIALOGUES: readonly CharacterDialogue[] = [
     characterId: 'robi',
     name: 'Robi',
     role: 'vendég',
+    personality: 'vicces',
     prompts: [
       {
         id: 'robi-corner-table',
@@ -1344,6 +1485,49 @@ export const CHARACTER_DIALOGUES: readonly CharacterDialogue[] = [
             text: 'Koccintsunk arra, hogy soha nem kérdezzük meg, hány kör van bennünk.',
             reaction:
               'Ez életem legjobb felismerése. Ha nem kérdezzük meg, akkor a válasz sem hiányzik. Koccintsunk. A csapos majd eldönti, mikor van vége, mert ő tudja, hol a plafon.',
+          },
+        ],
+      },
+      {
+        id: 'robi-topic-kocsmai-vicc',
+        topic: 'A kocsmai vicc',
+        text: 'Csaba, hallottad? A feleségem azt kérdezte, miért járok mindig ugyanabba a kocsmába. Mondtam neki: mert a törzshelyen már ismerik a vicceimet, és nem kell újat kitalálnom.',
+        lines: [
+          'Csaba, hallottad? A feleségem azt kérdezte, miért járok mindig ugyanabba a kocsmába. Mondtam neki: mert a törzshelyen már ismerik a vicceimet, és nem kell újat kitalálnom.',
+          'Erre ő azt mondta, hogy ez nem jó magyarázat. Erre én azt mondtam, hogy a kocsmában még ennyit sem kell magyarázkodni. Ezért járok oda.',
+          'Dénes szerint ez logikai hiba, mert a feleségem otthon van, a kocsmában meg nincs. Én szerintem pont ez a logika lényege: a kocsmában a viccek ingyen vannak, otthon viszont magyarázatot kérnek hozzá.',
+        ],
+        drunkenText:
+          'Csaba, a feleségem kérdezte, miért járok mindig ugyanabba a kocsmába. Mondtam: mert ott már ismerik a vicceimet. Erre ő kérdezte, hogy melyikeket. Na, itt vesztettem el a fonalat.',
+        drunkenLines: [
+          'Csaba, a feleségem kérdezte, miért járok mindig ugyanabba a kocsmába. Mondtam: mert ott már ismerik a vicceimet. Erre ő kérdezte, hogy melyikeket. Na, itt vesztettem el a fonalat.',
+          'Erre azt mondtam, hogy a kocsmában még magyarázkodni sem kell. Erre ő azt mondta, hogy ezt eddig is sejtette, és kérte, hogy legközelebb legalább a kabátomat hozzam haza.',
+          'Dénes szerint ez logikai hiba. Én szerintem a logika az, ami otthon marad a kapuban, amikor az ember belép a Gránitba. A kabátot viszont tényleg el szoktam hagyni.',
+        ],
+        choices: [
+          {
+            id: 'robi-vicc-feleseg',
+            text: 'És melyik viccedet ismerik a legjobban?',
+            reaction:
+              'Azt, amelyikben a csapos mondja a vendégnek, hogy már megint ugyanazt kéri. Ezt a viccet minden este elmondom, és minden este ugyanaz a csattanó. A törzshely titka, hogy a csattanó nem változik.',
+          },
+          {
+            id: 'robi-vicc-denes',
+            text: 'Dénes biztos kijavítaná a csattanót.',
+            reaction:
+              'Dénes kijavítaná, de akkor már nem vicc lenne, hanem előadás. A kocsmai vicc olyan, mint a fröccs: ha túl pontos, akkor elveszik a buborék.',
+          },
+          {
+            id: 'robi-vicc-kata',
+            text: 'Kata szerint te vagy a ház humoristája.',
+            reaction:
+              'Kata ezt azért mondja, mert ő hallgatja végig a legtöbbször. A jó csapos nem attól jó, hogy érti a viccet, hanem hogy elég sokáig mosolyog hozzá.',
+          },
+          {
+            id: 'robi-vicc-kabát',
+            text: 'Legalább a kabátodat ne hagyd itt.',
+            reaction:
+              'Ezt minden este megfogadom, és minden reggel meglep, hogy nem fogadtam meg. A kabátom már törzsvendég a Gránitban, én meg csak a vendége.',
           },
         ],
       },

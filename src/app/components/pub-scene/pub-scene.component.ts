@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { DRINK_MENU, type DrinkId } from '../../core/game-state';
 import {
+  PUB_EXTERIOR,
   PUB_SCENE_LAYOUT,
   characterNames,
 } from '../../core/pub-scene.data';
@@ -43,6 +44,14 @@ import type { PubSceneHandle } from './pub-scene.builder';
         [attr.data-scene-status]="sceneStatus()"
         [attr.data-bar-stools]="barStoolCount"
         [attr.data-tv-angle]="tvAngleDegrees"
+        [attr.data-panel-house-floors]="panelHouseFloors"
+        [attr.data-outdoor-tables]="outdoorTableCount"
+        [attr.data-outdoor-chairs]="outdoorChairCount"
+        [attr.data-outdoor-trees]="treeCount"
+        [attr.data-bus-stop]="busStopSign"
+        [attr.data-pub-sign]="pubSignText"
+        [attr.data-csaba-area]="isOutside() ? 'street' : 'interior'"
+        [attr.data-sobering-progress]="soberingProgress()"
       >
           <canvas
             #sceneCanvas
@@ -50,7 +59,7 @@ import type { PubSceneHandle } from './pub-scene.builder';
             data-testid="pub-scene-canvas"
             role="img"
             [style.filter]="canvasBlurFilter()"
-            [attr.aria-label]="'Gránit presszó 3D-s belső tere. Szereplők: ' + rosterNames"
+            [attr.aria-label]="'Gránit presszó 3D-s jelenete kívül és belül. Szereplők: ' + rosterNames"
           ></canvas>
 
           <app-hud />
@@ -58,9 +67,12 @@ import type { PubSceneHandle } from './pub-scene.builder';
           <div class="pub-title">
             <p class="eyebrow">
               <span class="eyebrow-dot" aria-hidden="true"></span>
-              Gránit presszó · Retek utca 14
+              Gránit presszó · tudás centrum · Retek utca 14
             </p>
             <h2 id="pub-scene-title">Nézz be a Gránit presszóba</h2>
+            <p class="pub-location" data-testid="pub-location">
+              {{ isOutside() ? 'Kint vagy: 10 emeletes panelház, buszmegálló' : 'Bent vagy: Gránit presszó' }}
+            </p>
           </div>
 
           @if (sceneStatus() === 'loading' || sceneStatus() === 'idle') {
@@ -94,6 +106,25 @@ import type { PubSceneHandle } from './pub-scene.builder';
             >
               {{ autoRotate() ? 'Kamera megállítása' : 'Kamera forgatása' }}
             </button>
+            @if (isOutside()) {
+              <button
+                type="button"
+                class="pub-control pub-control-door"
+                data-testid="pub-enter-pub"
+                (click)="walkToPubDoor()"
+              >
+                Belépés a kocsmába
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="pub-control pub-control-door"
+                data-testid="pub-leave-pub"
+                (click)="walkToStreet()"
+              >
+                Kilépés az utcára
+              </button>
+            }
             <button
               type="button"
               class="pub-control pub-control-ghost"
@@ -257,31 +288,55 @@ import type { PubSceneHandle } from './pub-scene.builder';
                   </div>
 
                   <div
-                    class="pub-drink-options"
+                    class="pub-drink-menu"
+                    data-testid="pub-drink-menu"
                     role="group"
-                    aria-label="Italválasztás Katánál"
-                    data-testid="pub-drink-options"
+                    aria-label="Kocsmai itallap – válassz italt"
                   >
-                    @for (drink of drinks; track drink.id) {
+                    <div class="pub-drink-menu-head">
+                      <span class="pub-drink-menu-title">Itallap</span>
+                      <span class="pub-drink-menu-spent" data-testid="pub-drink-spent">
+                        Eddig költve: {{ spentTotal() }} Ft
+                      </span>
+                    </div>
+
+                    <div
+                      class="pub-drink-options"
+                      data-testid="pub-drink-options"
+                    >
+                      @for (drink of drinks; track drink.id) {
+                        <button
+                          type="button"
+                          class="pub-drink-option"
+                          [attr.data-testid]="'pub-drink-' + drink.id"
+                          [attr.aria-label]="drink.name + ', ' + drink.price + ' forint'"
+                          (click)="orderDrink(drink.id)"
+                        >
+                          <span class="pub-drink-line">
+                            <span class="pub-drink-name">{{ drink.name }}</span>
+                            <span class="pub-drink-dots" aria-hidden="true"></span>
+                            <span
+                              class="pub-drink-price"
+                              [attr.data-testid]="'pub-drink-price-' + drink.id"
+                            >
+                              {{ drink.price }} Ft
+                            </span>
+                          </span>
+                          <span class="pub-drink-description">{{ drink.description }}</span>
+                        </button>
+                      }
                       <button
                         type="button"
-                        class="pub-drink-option"
-                        [attr.data-testid]="'pub-drink-' + drink.id"
-                        (click)="orderDrink(drink.id)"
+                        class="pub-drink-option pub-drink-cancel"
+                        data-testid="pub-drink-cancel"
+                        (click)="cancelDrinkOrder()"
                       >
-                        <span class="pub-drink-name">{{ drink.name }}</span>
-                        <span class="pub-drink-description">{{ drink.description }}</span>
+                        <span class="pub-drink-line">
+                          <span class="pub-drink-name">Mégsem</span>
+                        </span>
+                        <span class="pub-drink-description">Most inkább nem kérek</span>
                       </button>
-                    }
-                    <button
-                      type="button"
-                      class="pub-drink-option pub-drink-cancel"
-                      data-testid="pub-drink-cancel"
-                      (click)="cancelDrinkOrder()"
-                    >
-                      <span class="pub-drink-name">Mégsem</span>
-                      <span class="pub-drink-description">Most inkább nem kérek</span>
-                    </button>
+                    </div>
                   </div>
 
                   @if (kataReaction(); as reaction) {
@@ -325,7 +380,9 @@ import type { PubSceneHandle } from './pub-scene.builder';
                   ></span>
                   <span class="pub-roster-text">
                     <span class="pub-roster-name">{{ character.name }}</span>
-                    <span class="pub-roster-role">{{ character.role }}</span>
+                    <span class="pub-roster-role">
+                      {{ character.role }} · {{ character.personality }}
+                    </span>
                   </span>
                 </button>
               </li>
@@ -434,6 +491,13 @@ import type { PubSceneHandle } from './pub-scene.builder';
         white-space: nowrap;
       }
 
+      .pub-location {
+        color: var(--muted);
+        font-size: 0.58rem;
+        letter-spacing: 0.03em;
+        white-space: nowrap;
+      }
+
       .pub-canvas {
         position: absolute;
         inset: 0;
@@ -481,6 +545,7 @@ import type { PubSceneHandle } from './pub-scene.builder';
         position: absolute;
         top: 1rem;
         right: 1rem;
+        z-index: 4;
         display: flex;
         flex-direction: column;
         align-items: flex-end;
@@ -505,16 +570,23 @@ import type { PubSceneHandle } from './pub-scene.builder';
         color: var(--ink-deep);
       }
 
+      .pub-control-door {
+        border-color: var(--gold-bright);
+        background: rgba(20, 17, 14, 0.88);
+        color: var(--gold-bright);
+        box-shadow: 0 0 0 1px rgba(227, 192, 136, 0.25);
+      }
+
       .pub-sidebar {
         position: absolute;
-        top: 8.9rem;
+        top: 12.4rem;
         right: 0.8rem;
         z-index: 3;
         display: flex;
         flex-direction: column;
         gap: 0.55rem;
         width: min(15.5rem, calc(100% - 1.6rem));
-        max-height: calc(100% - 9.9rem);
+        max-height: calc(100% - 13.4rem);
         padding: 0.8rem;
         overflow-y: auto;
         border: 1px solid rgba(201, 161, 95, 0.22);
@@ -620,8 +692,8 @@ import type { PubSceneHandle } from './pub-scene.builder';
         }
 
         .pub-sidebar {
-          top: 8.9rem;
-          max-height: calc(100% - 9.9rem);
+          top: 12.4rem;
+          max-height: calc(100% - 13.4rem);
           width: min(13rem, calc(100% - 1.4rem));
         }
       }
@@ -661,10 +733,23 @@ export class PubSceneComponent {
   protected readonly sceneStatus = this.store.sceneStatus;
   protected readonly rosterNames = characterNames();
   protected readonly isCollapsed = this.gameState.isCollapsed;
+  protected readonly spentTotal = this.gameState.spentTotal;
+  protected readonly soberingProgress = this.gameState.soberingProgress;
   protected readonly barStoolCount = PUB_SCENE_LAYOUT.barStools.length;
   protected readonly tvAngleDegrees = 45;
+  protected readonly panelHouseFloors = PUB_EXTERIOR.panelHouse.floors;
+  protected readonly outdoorTableCount = PUB_EXTERIOR.tables.length;
+  protected readonly outdoorChairCount = PUB_EXTERIOR.tables.reduce(
+    (total, table) => total + table.chairs,
+    0,
+  );
+  protected readonly treeCount = PUB_EXTERIOR.trees.length;
+  protected readonly busStopSign = PUB_EXTERIOR.busStop.sign;
+  protected readonly pubSignText = PUB_EXTERIOR.frontage.sign;
   protected readonly drinks = DRINK_MENU;
   protected readonly kataReaction = this.gameState.kataReaction;
+  /** Csaba starts on the street in front of the panel house. */
+  protected readonly isOutside = signal(true);
   protected readonly isKataDialogue = computed(
     () => this.store.dialogueCharacter()?.id === 'kata',
   );
@@ -848,6 +933,18 @@ export class PubSceneComponent {
     this.handle?.resetView();
   }
 
+  /** Walks Csaba through the doorway into the pub. */
+  protected walkToPubDoor(): void {
+    this.store.closeDialogue();
+    this.handle?.walkTo({ x: -1.2, z: 3.2 });
+  }
+
+  /** Walks Csaba back out to the street and the bus stop. */
+  protected walkToStreet(): void {
+    this.store.closeDialogue();
+    this.handle?.walkTo({ x: 5.5, z: 11 });
+  }
+
   private async mountScene(): Promise<void> {
     const canvas = this.canvasRef().nativeElement;
 
@@ -874,6 +971,9 @@ export class PubSceneComponent {
         onCharacterGreeted: (id) => {
           this.store.openDialogue(id);
         },
+        onAreaChanged: (area) => {
+          this.isOutside.set(area === 'street');
+        },
       });
       this.handle = handle;
       handle.setAutoRotate(this.store.autoRotate());
@@ -887,7 +987,17 @@ export class PubSceneComponent {
       // The loop always runs: movement and user-driven camera work even when
       // the visitor prefers reduced motion, only the ambient rotation is
       // controlled by the existing toggle.
+      let previousTime: number | null = null;
       const loop = (time: number): void => {
+        const deltaSeconds =
+          previousTime === null
+            ? 0
+            : Math.min(Math.max((time - previousTime) / 1000, 0), 0.25);
+        previousTime = time;
+
+        // The clock also drives sobering: a pause between rounds slowly
+        // lowers the drunkenness level without any player action.
+        this.gameState.passTime(deltaSeconds);
         handle.frame(time);
         this.frameId = window.requestAnimationFrame(loop);
       };

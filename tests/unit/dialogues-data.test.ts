@@ -189,6 +189,57 @@ describe('CHARACTER_DIALOGUES', () => {
     expect(getDialogueNode(null, 'denes-espresso')).toBeUndefined();
   });
 
+  it('gives every character the pub personality from the issue', () => {
+    const personalities = Object.fromEntries(
+      CHARACTER_DIALOGUES.map((dialogue) => [
+        dialogue.characterId,
+        dialogue.personality,
+      ]),
+    );
+
+    expect(personalities['kata']).toBe('kedves');
+    expect(personalities['denes']).toBe('okoskodó');
+    expect(personalities['jani']).toBe('vicces');
+    expect(personalities['robi']).toBe('vicces');
+  });
+
+  it('keeps the new pub topics and drink references in the data', () => {
+    const allText = CHARACTER_DIALOGUES.flatMap((dialogue) =>
+      getDialogueNodes(dialogue).flatMap((node) => [
+        node.text,
+        ...(node.lines ?? []),
+        ...node.choices.map((choice) => `${choice.text} ${choice.reaction}`),
+      ]),
+    ).join(' ');
+
+    expect(getCharacterDialogue('kata')?.prompts.map((prompt) => prompt.id)).toContain(
+      'kata-topic-udvozles',
+    );
+    expect(getCharacterDialogue('denes')?.prompts.map((prompt) => prompt.id)).toContain(
+      'denes-topic-itallap',
+    );
+    expect(getCharacterDialogue('robi')?.prompts.map((prompt) => prompt.id)).toContain(
+      'robi-topic-kocsmai-vicc',
+    );
+    expect(getCharacterDialogue('jani')?.prompts.map((prompt) => prompt.id)).toContain(
+      'jani-topic-kocsma-vicc',
+    );
+
+    const lowerText = allText.toLowerCase();
+
+    for (const drink of [
+      'Unikum',
+      'Gin',
+      'Whisky',
+      'Vodka',
+      'Sör',
+      'Fröccs',
+      'Hubertus',
+    ]) {
+      expect(lowerText).toContain(drink.toLowerCase());
+    }
+  });
+
   it('rotates the opener so a returning guest tells a different story', () => {
     const denes = getCharacterDialogue('denes');
 

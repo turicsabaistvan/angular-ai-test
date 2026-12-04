@@ -1,20 +1,30 @@
 import * as THREE from 'three';
 import type {
+  BusStopSpec,
   CameraMode,
   CharacterId,
+  OutdoorTableSpec,
+  PanelHouseSpec,
   PubCharacter,
+  PubFrontageSpec,
   PubSceneLayout,
   PubTvSpec,
   RoundTableSpec,
+  SceneArea,
   ScenePosition,
+  TreeSpec,
 } from '../../core/pub-scene.models';
-import { PUB_CHARACTERS, PUB_SCENE_LAYOUT } from '../../core/pub-scene.data';
+import {
+  CSABA_START_POSITION,
+  PUB_CHARACTERS,
+  PUB_SCENE_LAYOUT,
+} from '../../core/pub-scene.data';
 import { COLLAPSE_THRESHOLD } from '../../core/game-state';
 import {
   approachPosition,
   cameraRelativeDirection,
   distanceBetween,
-  resolveWalkTarget,
+  planPath,
   stepTowards,
   type WalkOptions,
 } from '../../core/pub-scene-movement';
@@ -72,6 +82,8 @@ export interface PubSceneCallbacks {
    * every frame; Csaba has to step away and return for a new one.
    */
   readonly onCharacterGreeted?: (id: GreeterId) => void;
+  /** Fired whenever Csaba steps through the pub doorway or back outside. */
+  readonly onAreaChanged?: (area: SceneArea) => void;
 }
 
 export interface PubSceneHandle {
@@ -1021,6 +1033,736 @@ function buildInteriorDecor(
   scene.add(door);
 }
 
+/**
+ * The ten-storey panel house that hosts the pub on its right-most ground-floor
+ * frontage. The facade is built from boxes and window planes, no external
+ * assets.
+ */
+function buildPanelHouse(
+  scene: THREE.Scene,
+  house: PanelHouseSpec,
+  frontage: PubFrontageSpec,
+  materials: ReturnType<typeof buildRoom>,
+  gradient: THREE.DataTexture,
+): void {
+  const panelMaterial = new THREE.MeshToonMaterial({
+    color: 0xc8c4ba,
+    gradientMap: gradient,
+  });
+  const panelShadeMaterial = new THREE.MeshToonMaterial({
+    color: 0xb0ada6,
+    gradientMap: gradient,
+  });
+  const windowMaterial = new THREE.MeshToonMaterial({
+    color: 0x7fa9b8,
+    gradientMap: gradient,
+  });
+  const windowFrameMaterial = new THREE.MeshToonMaterial({
+    color: 0x6f716f,
+    gradientMap: gradient,
+  });
+
+  const left = house.x - house.width / 2;
+  const upperHeight = house.floors * house.floorHeight;
+  const facadeBottom = house.groundHeight;
+  const facadeCenterY = facadeBottom + upperHeight / 2;
+
+  // Main wall above the ground floor.
+  scene.add(
+    box(house.width, upperHeight, 0.5, panelMaterial, {
+      x: house.x,
+      y: facadeCenterY,
+      z: house.frontZ - 0.25,
+      outlineScale: 1.005,
+    }),
+  );
+
+  // Ground floor wall to the left of the pub frontage.
+  const leftWidth = frontage.left - left;
+
+  if (leftWidth > 0) {
+    scene.add(
+      box(leftWidth, house.groundHeight, 0.5, panelShadeMaterial, {
+        x: left + leftWidth / 2,
+        y: house.groundHeight / 2,
+        z: house.frontZ - 0.25,
+        outlineScale: 1.005,
+      }),
+    );
+
+    // A couple of small shop windows keep the long ground floor alive.
+    for (let index = 0; index < 3; index += 1) {
+      const windowX = left + 2 + index * 4.4;
+
+      if (windowX > frontage.left - 1.4) {
+        break;
+      }
+
+      scene.add(
+        plane(2.2, 1.6, windowMaterial, {
+          x: windowX,
+          y: 1.7,
+          z: house.frontZ + 0.02,
+        }),
+      );
+    }
+  }
+
+  // Ten floors of windows and the horizontal panel seams between them.
+  const columns = 8;
+  const columnWidth = house.width / columns;
+
+  for (let floor = 0; floor < house.floors; floor += 1) {
+    const floorBottom = facadeBottom + floor * house.floorHeight;
+    const windowY = floorBottom + house.floorHeight * 0.58;
+
+    scene.add(
+      box(house.width + 0.12, 0.14, 0.16, panelShadeMaterial, {
+        y: floorBottom,
+        x: house.x,
+        z: house.frontZ + 0.02,
+        outline: false,
+        shadow: false,
+      }),
+    );
+
+    for (let column = 0; column < columns; column += 1) {
+      const windowX =
+        left + columnWidth * column + columnWidth / 2;
+
+      scene.add(
+        plane(1.05, 1.35, windowMaterial, {
+          x: windowX,
+          y: windowY,
+          z: house.frontZ + 0.03,
+        }),
+      );
+      scene.add(
+        box(1.2, 0.07, 0.06, windowFrameMaterial, {
+          x: windowX,
+          y: windowY - 0.72,
+          z: house.frontZ + 0.04,
+          outline: false,
+          shadow: false,
+        }),
+      );
+    }
+  }
+
+  // Roof edge and a couple of ventilation boxes on top.
+  scene.add(
+    box(house.width + 0.4, 0.34, 1.0, panelShadeMaterial, {
+      x: house.x,
+      y: facadeBottom + upperHeight + 0.17,
+      z: house.frontZ - 0.2,
+      outlineScale: 1.005,
+    }),
+  );
+  scene.add(
+    box(2.4, 1.1, 1.6, panelShadeMaterial, {
+      x: house.x + 4,
+      y: facadeBottom + upperHeight + 0.55,
+      z: house.frontZ - 2,
+      outlineScale: 1.01,
+    }),
+  );
+
+  // The right-hand side of the building, visible from the street corner.
+  scene.add(
+    box(0.4, facadeBottom + upperHeight, house.depth, panelShadeMaterial, {
+      x: house.x + house.width / 2,
+      y: (facadeBottom + upperHeight) / 2,
+      z: house.z,
+      outlineScale: 1.005,
+    }),
+  );
+
+  // Keep the interior materials referenced so the type of the shared material
+  // bag stays in one place; the trim is reused for the pub frontage below.
+  void materials;
+}
+
+/** The pub entrance: left half is the door, right half is the window. */
+function buildPubFrontage(
+  scene: THREE.Scene,
+  house: PanelHouseSpec,
+  frontage: PubFrontageSpec,
+  materials: ReturnType<typeof buildRoom>,
+  gradient: THREE.DataTexture,
+): void {
+  const frontZ = house.frontZ;
+  const groundHeight = house.groundHeight;
+  const doorLeft = frontage.doorCenterX - frontage.doorWidth / 2;
+  const doorRight = frontage.doorCenterX + frontage.doorWidth / 2;
+  const facadeMaterial = new THREE.MeshToonMaterial({
+    color: 0xded9cc,
+    gradientMap: gradient,
+  });
+  const glassMaterial = new THREE.MeshToonMaterial({
+    color: 0xbfe0dd,
+    gradientMap: gradient,
+    transparent: true,
+    opacity: 0.46,
+  });
+  const signTexture = createSignTexture(frontage.sign, 'GRÁNIT PRESSZÓ');
+
+  // Left half of the frontage around the open doorway.
+  const leftPierWidth = doorLeft - frontage.left;
+  const rightPierWidth = frontage.right - doorRight;
+
+  scene.add(
+    box(leftPierWidth, groundHeight, 0.34, facadeMaterial, {
+      x: frontage.left + leftPierWidth / 2,
+      y: groundHeight / 2,
+      z: frontZ - 0.17,
+    }),
+  );
+  scene.add(
+    box(rightPierWidth, groundHeight, 0.34, facadeMaterial, {
+      x: doorRight + rightPierWidth / 2,
+      y: groundHeight / 2,
+      z: frontZ - 0.17,
+    }),
+  );
+  scene.add(
+    box(frontage.doorWidth, groundHeight - frontage.doorHeight, 0.34, facadeMaterial, {
+      x: frontage.doorCenterX,
+      y: frontage.doorHeight + (groundHeight - frontage.doorHeight) / 2,
+      z: frontZ - 0.17,
+    }),
+  );
+
+  // Door frame and threshold. The opening itself stays physically open.
+  scene.add(
+    box(0.14, frontage.doorHeight, 0.5, materials.trimWoodMaterial, {
+      x: doorLeft,
+      y: frontage.doorHeight / 2,
+      z: frontZ,
+    }),
+  );
+  scene.add(
+    box(0.14, frontage.doorHeight, 0.5, materials.trimWoodMaterial, {
+      x: doorRight,
+      y: frontage.doorHeight / 2,
+      z: frontZ,
+    }),
+  );
+  scene.add(
+    box(frontage.doorWidth + 0.28, 0.14, 0.5, materials.trimWoodMaterial, {
+      x: frontage.doorCenterX,
+      y: frontage.doorHeight,
+      z: frontZ,
+    }),
+  );
+  scene.add(
+    box(frontage.doorWidth, 0.06, 0.7, materials.stoneMaterial, {
+      x: frontage.doorCenterX,
+      y: 0.03,
+      z: frontZ,
+      outline: false,
+      shadow: false,
+    }),
+  );
+
+  // The open door leaf swung against the inside of the left pier.
+  const doorLeaf = box(0.1, frontage.doorHeight - 0.12, frontage.doorWidth * 0.82, materials.darkWoodMaterial, {
+    x: doorLeft + 0.08,
+    y: frontage.doorHeight / 2,
+    z: frontZ - frontage.doorWidth * 0.42,
+    outlineScale: 1.01,
+  });
+  scene.add(doorLeaf);
+
+  // Right half: the large pub window with a cross frame.
+  const windowLeft = frontage.windowCenterX - frontage.windowWidth / 2;
+  const windowRight = frontage.windowCenterX + frontage.windowWidth / 2;
+  const windowBottom = 0.9;
+  const windowTop = windowBottom + frontage.windowHeight;
+  const windowSideWidth = windowLeft - doorRight;
+
+  scene.add(
+    box(windowSideWidth, groundHeight, 0.34, facadeMaterial, {
+      x: doorRight + windowSideWidth / 2,
+      y: groundHeight / 2,
+      z: frontZ - 0.17,
+    }),
+  );
+  scene.add(
+    box(frontage.right - windowRight, groundHeight, 0.34, facadeMaterial, {
+      x: windowRight + (frontage.right - windowRight) / 2,
+      y: groundHeight / 2,
+      z: frontZ - 0.17,
+    }),
+  );
+  scene.add(
+    box(frontage.windowWidth, windowBottom, 0.34, facadeMaterial, {
+      x: frontage.windowCenterX,
+      y: windowBottom / 2,
+      z: frontZ - 0.17,
+    }),
+  );
+  scene.add(
+    box(frontage.windowWidth, groundHeight - windowTop, 0.34, facadeMaterial, {
+      x: frontage.windowCenterX,
+      y: windowTop + (groundHeight - windowTop) / 2,
+      z: frontZ - 0.17,
+    }),
+  );
+
+  scene.add(
+    plane(frontage.windowWidth, frontage.windowHeight, glassMaterial, {
+      x: frontage.windowCenterX,
+      y: windowBottom + frontage.windowHeight / 2,
+      z: frontZ + 0.01,
+    }),
+  );
+
+  scene.add(
+    box(frontage.windowWidth + 0.18, 0.1, 0.18, materials.trimWoodMaterial, {
+      x: frontage.windowCenterX,
+      y: windowTop,
+      z: frontZ + 0.04,
+    }),
+  );
+  scene.add(
+    box(frontage.windowWidth + 0.18, 0.1, 0.18, materials.trimWoodMaterial, {
+      x: frontage.windowCenterX,
+      y: windowBottom,
+      z: frontZ + 0.04,
+    }),
+  );
+  scene.add(
+    box(0.08, frontage.windowHeight, 0.12, materials.trimWoodMaterial, {
+      x: frontage.windowCenterX,
+      y: windowBottom + frontage.windowHeight / 2,
+      z: frontZ + 0.05,
+      outline: false,
+      shadow: false,
+    }),
+  );
+  scene.add(
+    box(frontage.windowWidth, 0.08, 0.12, materials.trimWoodMaterial, {
+      x: frontage.windowCenterX,
+      y: windowBottom + frontage.windowHeight * 0.55,
+      z: frontZ + 0.05,
+      outline: false,
+      shadow: false,
+    }),
+  );
+
+  // Clearly visible "TUDÁS CENTRUM" sign over the entrance.
+  scene.add(
+    plane(6.4, 2.05, new THREE.MeshBasicMaterial({ map: signTexture }), {
+      x: frontage.doorCenterX + 0.9,
+      y: 3.42,
+      z: frontZ + 0.22,
+    }),
+  );
+  scene.add(
+    box(6.7, 2.25, 0.16, materials.trimWoodMaterial, {
+      x: frontage.doorCenterX + 0.9,
+      y: 3.42,
+      z: frontZ + 0.11,
+      outlineScale: 1.01,
+    }),
+  );
+
+  // Small warm lamps on both sides of the door.
+  for (const lampX of [doorLeft - 0.35, doorRight + 0.35]) {
+    scene.add(
+      cylinder(0.09, 0.12, 0.22, 10, materials.blackMaterial, {
+        x: lampX,
+        y: 2.45,
+        z: frontZ + 0.18,
+        outline: false,
+        shadow: false,
+      }),
+    );
+    const glow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.1, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffd27a }),
+    );
+    glow.position.set(lampX, 2.26, frontZ + 0.2);
+    scene.add(glow);
+  }
+}
+
+function buildOutdoorTable(
+  scene: THREE.Scene,
+  table: OutdoorTableSpec,
+  materials: ReturnType<typeof buildRoom>,
+  gradient: THREE.DataTexture,
+): void {
+  const group = new THREE.Group();
+  group.position.set(table.x, 0, table.z);
+
+  const metalMaterial = new THREE.MeshToonMaterial({
+    color: 0x2f3436,
+    gradientMap: gradient,
+  });
+  const topMaterial = new THREE.MeshToonMaterial({
+    color: 0x8a5a32,
+    gradientMap: gradient,
+  });
+
+  group.add(
+    cylinder(0.24, 0.3, 0.06, 18, metalMaterial, { y: 0.03 }),
+  );
+  group.add(
+    cylinder(0.06, 0.08, table.height - 0.08, 10, metalMaterial, {
+      y: (table.height - 0.08) / 2,
+      outline: false,
+    }),
+  );
+  group.add(
+    cylinder(table.radius, table.radius, 0.07, 24, topMaterial, {
+      y: table.height,
+      outlineScale: 1.03,
+    }),
+  );
+
+  for (let index = 0; index < table.chairs; index += 1) {
+    const angle = (index / table.chairs) * Math.PI * 2 + Math.PI / 4;
+    const chairDistance = table.radius + 0.62;
+    const chair = new THREE.Group();
+    chair.position.set(
+      Math.cos(angle) * chairDistance,
+      0,
+      Math.sin(angle) * chairDistance,
+    );
+    chair.rotation.y = -angle + Math.PI / 2;
+
+    chair.add(
+      box(0.44, 0.06, 0.44, topMaterial, { y: 0.46, outlineScale: 1.04 }),
+    );
+    chair.add(
+      box(0.44, 0.5, 0.06, topMaterial, {
+        y: 0.72,
+        z: -0.19,
+        outlineScale: 1.04,
+      }),
+    );
+
+    for (const sideX of [-1, 1] as const) {
+      for (const sideZ of [-1, 1] as const) {
+        chair.add(
+          cylinder(0.025, 0.025, 0.45, 6, metalMaterial, {
+            x: sideX * 0.17,
+            y: 0.225,
+            z: sideZ * 0.17,
+            outline: false,
+            shadow: false,
+          }),
+        );
+      }
+    }
+
+    group.add(chair);
+  }
+
+  scene.add(group);
+  void materials;
+}
+
+function buildTree(
+  scene: THREE.Scene,
+  tree: TreeSpec,
+  gradient: THREE.DataTexture,
+): void {
+  const group = new THREE.Group();
+  group.position.set(tree.x, 0, tree.z);
+
+  const trunkMaterial = new THREE.MeshToonMaterial({
+    color: 0x6b4a2f,
+    gradientMap: gradient,
+  });
+  const leafMaterial = new THREE.MeshToonMaterial({
+    color: 0x3f7a43,
+    gradientMap: gradient,
+  });
+  const leafLightMaterial = new THREE.MeshToonMaterial({
+    color: 0x4f9452,
+    gradientMap: gradient,
+  });
+
+  group.add(
+    cylinder(0.16, 0.24, tree.height * 0.62, 10, trunkMaterial, {
+      y: tree.height * 0.31,
+      outlineScale: 1.03,
+    }),
+  );
+
+  const crownCenter = tree.height * 0.74;
+  const crown = new THREE.Mesh(
+    new THREE.SphereGeometry(tree.crownRadius, 12, 10),
+    leafMaterial,
+  );
+  crown.position.y = crownCenter;
+  crown.castShadow = true;
+  group.add(crown);
+
+  for (const side of [-1, 1] as const) {
+    const puff = new THREE.Mesh(
+      new THREE.SphereGeometry(tree.crownRadius * 0.66, 10, 8),
+      leafLightMaterial,
+    );
+    puff.position.set(
+      side * tree.crownRadius * 0.55,
+      crownCenter + tree.crownRadius * 0.3,
+      side * tree.crownRadius * 0.18,
+    );
+    puff.castShadow = true;
+    group.add(puff);
+  }
+
+  scene.add(group);
+}
+
+function buildBusStop(
+  scene: THREE.Scene,
+  busStop: BusStopSpec,
+  gradient: THREE.DataTexture,
+): void {
+  const group = new THREE.Group();
+  group.position.set(busStop.x, 0, busStop.z);
+
+  const metalMaterial = new THREE.MeshToonMaterial({
+    color: 0x35464d,
+    gradientMap: gradient,
+  });
+  const roofMaterial = new THREE.MeshToonMaterial({
+    color: 0x2d5b66,
+    gradientMap: gradient,
+  });
+  const glassMaterial = new THREE.MeshToonMaterial({
+    color: 0xbcd9dd,
+    gradientMap: gradient,
+    transparent: true,
+    opacity: 0.42,
+  });
+
+  const postX = busStop.width / 2 - 0.18;
+  const postZ = busStop.depth / 2 - 0.12;
+
+  for (const sideX of [-1, 1] as const) {
+    for (const sideZ of [-1, 1] as const) {
+      group.add(
+        cylinder(0.05, 0.05, busStop.roofHeight, 8, metalMaterial, {
+          x: sideX * postX,
+          y: busStop.roofHeight / 2,
+          z: sideZ * postZ,
+          outline: false,
+          shadow: false,
+        }),
+      );
+    }
+  }
+
+  group.add(
+    box(busStop.width, 0.14, busStop.depth, roofMaterial, {
+      y: busStop.roofHeight,
+      outlineScale: 1.01,
+    }),
+  );
+
+  // Back glass panel and the bench under it.
+  group.add(
+    box(busStop.width - 0.2, 1.7, 0.05, glassMaterial, {
+      y: 1.35,
+      z: -postZ,
+      outline: false,
+      shadow: false,
+    }),
+  );
+  group.add(
+    box(busStop.width - 0.4, 0.1, 0.42, metalMaterial, {
+      y: 0.48,
+      z: -postZ + 0.3,
+      outlineScale: 1.02,
+    }),
+  );
+  for (const side of [-1, 1] as const) {
+    group.add(
+      box(0.08, 0.46, 0.36, metalMaterial, {
+        x: side * (busStop.width / 2 - 0.45),
+        y: 0.25,
+        z: -postZ + 0.3,
+        outline: false,
+        shadow: false,
+      }),
+    );
+  }
+
+  // Bus stop sign above the roof, with a readable label.
+  group.add(
+    cylinder(0.05, 0.05, 2.4, 8, metalMaterial, {
+      x: -busStop.width / 2 + 0.25,
+      y: 1.2,
+      z: postZ + 0.4,
+      outline: false,
+      shadow: false,
+    }),
+  );
+  const sign = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: createNameLabelTexture(busStop.sign),
+      transparent: true,
+    }),
+  );
+  sign.scale.set(2.2, 0.67, 1);
+  sign.position.set(-busStop.width / 2 + 0.25, 2.65, postZ + 0.4);
+  group.add(sign);
+
+  scene.add(group);
+}
+
+function buildStreet(
+  scene: THREE.Scene,
+  layout: PubSceneLayout,
+  gradient: THREE.DataTexture,
+): void {
+  const { exterior } = layout;
+  const { frontZ } = exterior.panelHouse;
+  const streetMaterial = new THREE.MeshToonMaterial({
+    color: 0x565a5e,
+    gradientMap: gradient,
+  });
+  const sidewalkMaterial = new THREE.MeshToonMaterial({
+    color: 0xa9a49a,
+    gradientMap: gradient,
+  });
+  const curbMaterial = new THREE.MeshToonMaterial({
+    color: 0x8d8981,
+    gradientMap: gradient,
+  });
+
+  // Asphalt street covering the whole outdoor area.
+  const streetWidth = exterior.walkable.maxX - exterior.walkable.minX + 4;
+  const streetDepth = exterior.walkable.maxZ - frontZ + 6;
+
+  const street = new THREE.Mesh(
+    new THREE.PlaneGeometry(streetWidth, streetDepth),
+    streetMaterial,
+  );
+  street.rotation.x = -Math.PI / 2;
+  street.position.set(
+    (exterior.walkable.minX + exterior.walkable.maxX) / 2,
+    -0.01,
+    frontZ + streetDepth / 2 - 1.5,
+  );
+  street.receiveShadow = true;
+  scene.add(street);
+
+  const { sidewalk } = exterior;
+  const sidewalkWidth = sidewalk.xEnd - sidewalk.xStart;
+  const sidewalkDepth = sidewalk.zEnd - sidewalk.zStart;
+
+  scene.add(
+    box(sidewalkWidth, 0.12, sidewalkDepth, sidewalkMaterial, {
+      x: sidewalk.xStart + sidewalkWidth / 2,
+      y: 0.02,
+      z: sidewalk.zStart + sidewalkDepth / 2,
+      outline: false,
+      shadow: false,
+    }),
+  );
+  scene.add(
+    box(sidewalkWidth, 0.13, 0.16, curbMaterial, {
+      x: sidewalk.xStart + sidewalkWidth / 2,
+      y: 0.035,
+      z: sidewalk.zEnd,
+      outline: false,
+      shadow: false,
+    }),
+  );
+
+  // Sidewalk running to the right, past the trees and ending before the bus
+  // stop so the shelter stands beyond the paved path.
+  scene.add(
+    box(8, 0.12, 3.0, sidewalkMaterial, {
+      x: 17,
+      y: 0.02,
+      z: 8.7,
+      outline: false,
+      shadow: false,
+    }),
+  );
+  scene.add(
+    box(5, 0.1, 3.4, sidewalkMaterial, {
+      x: exterior.busStop.x,
+      y: 0.015,
+      z: exterior.busStop.z,
+      outline: false,
+      shadow: false,
+    }),
+  );
+
+  // Road markings.
+  const markMaterial = new THREE.MeshToonMaterial({
+    color: 0xd8d4c4,
+    gradientMap: gradient,
+  });
+
+  for (let index = 0; index < 4; index += 1) {
+    scene.add(
+      box(2.4, 0.02, 0.18, markMaterial, {
+        x: -14 + index * 6,
+        y: 0.005,
+        z: 16.2,
+        outline: false,
+        shadow: false,
+      }),
+    );
+  }
+}
+
+/** Everything on the street side: pavements, panel house, seating and stop. */
+function buildExterior(
+  scene: THREE.Scene,
+  layout: PubSceneLayout,
+  materials: ReturnType<typeof buildRoom>,
+  gradient: THREE.DataTexture,
+): void {
+  const { exterior } = layout;
+
+  buildStreet(scene, layout, gradient);
+  buildPanelHouse(scene, exterior.panelHouse, exterior.frontage, materials, gradient);
+  buildPubFrontage(scene, exterior.panelHouse, exterior.frontage, materials, gradient);
+
+  for (const table of exterior.tables) {
+    buildOutdoorTable(scene, table, materials, gradient);
+  }
+
+  for (const tree of exterior.trees) {
+    buildTree(scene, tree, gradient);
+  }
+
+  buildBusStop(scene, exterior.busStop, gradient);
+
+  // Two street lamps flank the bus stop so the street reads at dusk too.
+  const lampMaterial = new THREE.MeshToonMaterial({
+    color: 0x2f3436,
+    gradientMap: gradient,
+  });
+
+  for (const lampX of [9.5, 21.5]) {
+    scene.add(
+      cylinder(0.07, 0.09, 3.2, 8, lampMaterial, {
+        x: lampX,
+        y: 1.6,
+        z: 7.8,
+        outline: false,
+      }),
+    );
+    const lampGlow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffe3a4 }),
+    );
+    lampGlow.position.set(lampX, 3.24, 7.8);
+    scene.add(lampGlow);
+  }
+}
+
 function buildLights(scene: THREE.Scene, layout: PubSceneLayout): void {
   const { room } = layout;
 
@@ -1072,11 +1814,11 @@ export function createPubScene(
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x241812);
+  scene.background = new THREE.Color(0x9db9c9);
 
-  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 80);
-  camera.position.set(0, 3.4, 13.5);
-  camera.lookAt(0, 2.15, -1.4);
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 160);
+  camera.position.set(4, 14.5, 44);
+  camera.lookAt(4, 11.5, 8);
 
   const layout = PUB_SCENE_LAYOUT;
   const gradient = createToonGradient();
@@ -1086,6 +1828,7 @@ export function createPubScene(
   floorTexture.repeat.set(4, 4);
 
   const materials = buildRoom(scene, layout, gradient, woodTexture, floorTexture);
+  buildExterior(scene, layout, materials, gradient);
   buildLights(scene, layout);
   buildBar(scene, layout, materials, gradient);
 
@@ -1121,8 +1864,8 @@ export function createPubScene(
 
   const csabaCharacter = PUB_CHARACTERS.find((character) => character.id === 'csaba');
   const playerPosition: MutablePosition = {
-    x: csabaCharacter?.position.x ?? 0,
-    z: csabaCharacter?.position.z ?? 0,
+    x: csabaCharacter?.position.x ?? CSABA_START_POSITION.x,
+    z: csabaCharacter?.position.z ?? CSABA_START_POSITION.z,
   };
   const csabaRig = rigs.find((rig) => rig.id === 'csaba');
   const greeterPositions = PUB_CHARACTERS.map((character) => ({
@@ -1139,7 +1882,10 @@ export function createPubScene(
   let currentAzimuth = 0;
   let selectedId: CharacterId | null = null;
   let walkTarget: ScenePosition | null = null;
+  let walkWaypoints: ScenePosition[] = [];
   let pendingDialogue: CharacterId | null = null;
+  let currentArea: SceneArea =
+    playerPosition.z > layout.exterior.panelHouse.frontZ ? 'street' : 'interior';
   let moveInput = { x: 0, y: 0 };
   let lastFrameTime: number | null = null;
   let walkPhase = 0;
@@ -1149,7 +1895,7 @@ export function createPubScene(
   let collapseProgress = 0;
 
   const cameraPosition = camera.position.clone();
-  const lookTarget = new THREE.Vector3(0, 2.15, -1.4);
+  const lookTarget = new THREE.Vector3(4, 11.5, 8);
   const desiredCameraPosition = new THREE.Vector3();
   const desiredLookTarget = new THREE.Vector3();
   const collapsedLookTarget = new THREE.Vector3();
@@ -1174,6 +1920,7 @@ export function createPubScene(
       // Csaba is on the floor: no walking until he sobers up.
       isWalking = false;
       walkTarget = null;
+      walkWaypoints = [];
       moveInput = { x: 0, y: 0 };
       return;
     }
@@ -1236,8 +1983,18 @@ export function createPubScene(
     if (distanceBetween(playerPosition, walkTarget) < 0.08) {
       playerPosition.x = walkTarget.x;
       playerPosition.z = walkTarget.z;
-      walkTarget = null;
       isWalking = false;
+
+      // Street ↔ interior trips are split into doorway waypoints. Consume the
+      // next leg before declaring the destination reached.
+      const nextWaypoint = walkWaypoints.shift();
+
+      if (nextWaypoint) {
+        walkTarget = nextWaypoint;
+        return;
+      }
+
+      walkTarget = null;
 
       if (pendingDialogue) {
         const id = pendingDialogue;
@@ -1250,6 +2007,7 @@ export function createPubScene(
 
     if (travelled < 1e-4) {
       walkTarget = null;
+      walkWaypoints = [];
       pendingDialogue = null;
       isWalking = false;
     }
@@ -1259,21 +2017,43 @@ export function createPubScene(
     const swing = autoRotate ? Math.sin(seconds * 0.32) * 0.16 : 0;
     const targetAzimuth = manualAzimuth + swing;
     currentAzimuth += (targetAzimuth - currentAzimuth) * 0.08;
+    const onStreet = currentArea === 'street';
 
     if (cameraMode === 'follow') {
-      const followRadius = 4.8;
+      const followRadius = onStreet ? 5.2 : 4.2;
+      const followX =
+        playerPosition.x + Math.sin(currentAzimuth) * followRadius;
+      let followZ = playerPosition.z + Math.cos(currentAzimuth) * followRadius;
+
+      // Inside the pub the camera has to stay behind the facade, otherwise
+      // the panel house wall would block the view.
+      if (!onStreet) {
+        followZ = Math.min(followZ, layout.exterior.panelHouse.frontZ - 0.7);
+      }
+
       desiredCameraPosition.set(
-        playerPosition.x + Math.sin(currentAzimuth) * followRadius,
+        clamp(followX, -6.3, 6.3),
         2.4 + manualPolar * 2.6,
-        playerPosition.z + Math.cos(currentAzimuth) * followRadius,
+        followZ,
       );
       desiredLookTarget.set(playerPosition.x, 1.35, playerPosition.z);
+    } else if (onStreet) {
+      // From the street the overview frames the panel house, the pub front
+      // and the outdoor seating.
+      const radius = 35;
+      desiredCameraPosition.set(
+        4 + Math.sin(currentAzimuth) * radius,
+        14.5 + manualPolar * 5.5,
+        9 + Math.cos(currentAzimuth) * radius,
+      );
+      desiredLookTarget.set(4, 11.5, 8);
     } else {
-      const radius = 13.5;
+      // Interior overview stays inside the room so the facade never hides it.
+      const radius = 5.8;
       desiredCameraPosition.set(
         Math.sin(currentAzimuth) * radius,
-        3.4 + manualPolar * 5.5,
-        Math.cos(currentAzimuth) * radius,
+        3.25 + manualPolar * 2.2,
+        -1.4 + Math.cos(currentAzimuth) * radius,
       );
       desiredLookTarget.set(0, 2.15, -1.4);
     }
@@ -1326,7 +2106,7 @@ export function createPubScene(
       const dt =
         lastFrameTime === null
           ? 0
-          : Math.min(Math.max((time - lastFrameTime) / 1000, 0), 0.05);
+          : Math.min(Math.max((time - lastFrameTime) / 1000, 0), 0.2);
       lastFrameTime = time;
 
       const collapseTarget =
@@ -1334,6 +2114,16 @@ export function createPubScene(
       collapseProgress += (collapseTarget - collapseProgress) * 0.12;
 
       updateMovement(dt, seconds);
+
+      const area: SceneArea =
+        playerPosition.z > layout.exterior.panelHouse.frontZ
+          ? 'street'
+          : 'interior';
+
+      if (area !== currentArea) {
+        currentArea = area;
+        callbacks.onAreaChanged?.(area);
+      }
 
       // Walking up to a character is the interaction: no separate selection
       // or "start conversation" step is needed. The detector only reports a
@@ -1408,6 +2198,7 @@ export function createPubScene(
 
       if (Math.hypot(moveInput.x, moveInput.y) > 0.12) {
         walkTarget = null;
+        walkWaypoints = [];
         pendingDialogue = null;
       }
     },
@@ -1416,7 +2207,10 @@ export function createPubScene(
       manualPolar = clamp(manualPolar + deltaY, -0.45, 0.75);
     },
     walkTo(point: ScenePosition): void {
-      walkTarget = resolveWalkTarget(layout, point, walkOptions);
+      const path = [...planPath(layout, playerPosition, point, walkOptions)];
+
+      walkWaypoints = path.slice(1);
+      walkTarget = path[0] ?? null;
       pendingDialogue = null;
       moveInput = { x: 0, y: 0 };
     },
@@ -1425,6 +2219,7 @@ export function createPubScene(
 
       if (!rig || id === 'csaba') {
         walkTarget = null;
+        walkWaypoints = [];
         return;
       }
 
@@ -1432,13 +2227,16 @@ export function createPubScene(
         x: rig.sprite.position.x,
         z: rig.sprite.position.z,
       };
-
-      walkTarget = approachPosition(
+      const approachPoint = approachPosition(
         layout,
         characterPosition,
         playerPosition,
         walkOptions,
       );
+      const path = [...planPath(layout, playerPosition, approachPoint, walkOptions)];
+
+      walkWaypoints = path.slice(1);
+      walkTarget = path[0] ?? null;
       pendingDialogue = id;
       moveInput = { x: 0, y: 0 };
     },
@@ -1447,11 +2245,18 @@ export function createPubScene(
       manualPolar = 0;
       currentAzimuth = 0;
       walkTarget = null;
+      walkWaypoints = [];
       pendingDialogue = null;
       moveInput = { x: 0, y: 0 };
       cameraMode = 'overview';
-      cameraPosition.set(0, 3.4, 13.5);
-      lookTarget.set(0, 2.15, -1.4);
+
+      if (currentArea === 'street') {
+        cameraPosition.set(4, 14.5, 44);
+        lookTarget.set(4, 11.5, 8);
+      } else {
+        cameraPosition.set(0, 3.25, 4.4);
+        lookTarget.set(0, 2.15, -1.4);
+      }
     },
     pick(clientX: number, clientY: number, rect: DOMRect): CharacterId | null {
       aimRay(clientX, clientY, rect);

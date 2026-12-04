@@ -682,7 +682,16 @@ export function createSignTexture(title: string, subtitle: string): THREE.Canvas
   ctx.fillStyle = '#234d33';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = "900 128px 'Arial Black', 'Arial Bold', Arial, sans-serif";
+
+  // Shrink the title until it fits the inner frame, so both the pub name and
+  // the "TUDÁS CENTRUM" facade sign render without clipping.
+  let titleSize = 128;
+
+  do {
+    ctx.font = `900 ${titleSize}px 'Arial Black', 'Arial Bold', Arial, sans-serif`;
+    titleSize -= 4;
+  } while (ctx.measureText(title).width > 780 && titleSize > 40);
+
   ctx.fillText(title, 450, 140);
 
   ctx.fillStyle = '#7a3b22';

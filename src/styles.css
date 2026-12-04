@@ -246,7 +246,7 @@ textarea {
   bottom: 0;
   z-index: 5;
   width: auto;
-  max-height: min(40%, 18rem);
+  max-height: min(44%, 20rem);
   overflow-y: auto;
   padding: 0.6rem clamp(0.8rem, 2.2vw, 1.4rem)
     calc(0.6rem + env(safe-area-inset-bottom));
@@ -305,12 +305,46 @@ textarea {
   text-transform: uppercase;
 }
 
-/* Kata's drink menu: a single compact row of chip-like buttons. */
-.pub-stage .pub-drink-options {
+/* Kata's pub drinks menu: a compact, price-led list inside the bottom sheet. */
+.pub-stage .pub-drink-menu {
+  margin-top: 0.45rem;
+  padding: 0.4rem 0.5rem 0.45rem;
+  border: 1px solid rgba(201, 161, 95, 0.4);
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(201, 161, 95, 0.12), transparent 60%),
+    rgba(13, 11, 9, 0.55);
+}
+
+.pub-stage .pub-drink-menu-head {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 0.35rem;
-  margin-top: 0.45rem;
+  margin-bottom: 0.3rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px dashed rgba(201, 161, 95, 0.32);
+}
+
+.pub-stage .pub-drink-menu-title {
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pub-stage .pub-drink-menu-spent {
+  color: var(--cream-soft);
+  font-size: 0.66rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pub-stage .pub-drink-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.3rem;
 }
 
 .pub-stage .pub-drink-option {
@@ -340,10 +374,32 @@ textarea {
   transform: translateY(-1px);
 }
 
+.pub-stage .pub-drink-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  width: 100%;
+}
+
 .pub-stage .pub-drink-name {
   color: var(--gold-bright);
   font-family: var(--font-display);
   font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.pub-stage .pub-drink-dots {
+  flex: 1 1 auto;
+  min-width: 0.5rem;
+  border-bottom: 1px dotted rgba(201, 161, 95, 0.4);
+  transform: translateY(-0.18rem);
+}
+
+.pub-stage .pub-drink-price {
+  color: var(--cream);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .pub-stage .pub-drink-description {

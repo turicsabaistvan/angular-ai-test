@@ -227,6 +227,37 @@ test.describe('Gránit presszó 3D scene', () => {
     await expect(page.getByTestId('pub-kata-reaction')).toContainText('sört');
   });
 
+  test('starts on the street in front of the ten-storey panel house', async ({ page }) => {
+    const scene = page.getByTestId('pub-scene');
+
+    await expect(scene).toHaveAttribute('data-panel-house-floors', '10');
+    await expect(scene).toHaveAttribute('data-outdoor-tables', '4');
+    await expect(scene).toHaveAttribute('data-outdoor-chairs', '16');
+    await expect(scene).toHaveAttribute('data-outdoor-trees', '2');
+    await expect(scene).toHaveAttribute('data-pub-sign', 'TUDÁS CENTRUM');
+    await expect(scene).toHaveAttribute('data-csaba-area', 'street');
+    await expect(page.getByTestId('pub-location')).toContainText('Kint vagy');
+    await expect(page.getByTestId('pub-enter-pub')).toBeVisible();
+  });
+
+  test('shows a pub drinks menu with prices and tracks the spending', async ({ page }) => {
+    await page.getByTestId('pub-character-kata').click();
+    await page.getByTestId('pub-order-from-kata').click();
+
+    await expect(page.getByTestId('pub-drink-menu')).toBeVisible();
+
+    for (const drink of ['unikum', 'gin', 'whisky', 'vodka', 'sor', 'fraccs', 'hubertus']) {
+      await expect(page.getByTestId(`pub-drink-${drink}`)).toBeVisible();
+      await expect(page.getByTestId(`pub-drink-price-${drink}`)).toContainText('Ft');
+    }
+
+    await expect(page.getByTestId('hud-spent')).toContainText('0 Ft');
+    await page.getByTestId('pub-drink-whisky').click();
+
+    await expect(page.getByTestId('hud-spent')).toContainText('1290 Ft');
+    await expect(page.getByTestId('pub-drink-spent')).toContainText('1290 Ft');
+  });
+
   test('cancelling Kata\'s order closes the dialogue', async ({ page }) => {
     await page.getByTestId('pub-character-kata').click();
     await page.getByTestId('pub-order-from-kata').click();

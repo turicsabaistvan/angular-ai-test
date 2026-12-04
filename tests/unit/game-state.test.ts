@@ -4,6 +4,8 @@ import {
   COLLAPSE_THRESHOLD,
   DRINK_MENU,
   MAX_BLUR_PX,
+  SOBERING_DELAY_SECONDS,
+  SOBERING_PER_SECOND,
   createGameState,
   getBlurPx,
   getDrunkennessLabel,
@@ -174,5 +176,121 @@ describe('getBlurPx', () => {
     expect(mild).toBeGreaterThan(0);
     expect(strong).toBeGreaterThan(mild);
     expect(getBlurPx(1)).toBe(MAX_BLUR_PX);
+  });
+});
+
+describe('pub drinks menu', () => {
+  it('lists every required drink with a forint price', () => {
+    const required = [
+      'Unikum',
+      'Gin',
+      'Whisky',
+      'Vodka',
+      'Sör',
+      'Fröccs',
+      'Hubertus',
+    ];
+
+    for (const name of required) {
+      const drink = DRINK_MENU.find((candidate) => candidate.name === name);
+
+      expect(drink, `missing ${name}`).toBeDefined();
+      expect(drink?.price).toBeGreaterThan(0);
+    }
+
+    for (const drink of DRINK_MENU) {
+      expect(Number.isInteger(drink.price)).toBe(true);
+      expect(drink.price).toBeGreaterThan(0);
+    }
+  });
+
+  it('tracks how much Csaba has spent and updates on every order', () => {
+    const state = createGameState();
+    const whisky = DRINK_MENU.find((drink) => drink.id === 'whisky');
+    const beer = DRINK_MENU.find((drink) => drink.id === 'sor');
+
+    expect(state.spentTotal()).toBe(0);
+
+    state.orderDrink('whisky');
+    expect(state.spentTotal()).toBe(whisky?.price);
+
+    state.orderDrink('sor');
+    state.orderDrink('sor');
+    expect(state.spentTotal()).toBe(
+      (whisky?.price ?? 0) + 2 * (beer?.price ?? 0),
+    );
+
+    state.reset();
+    expect(state.spentTotal()).toBe(0);
+  });
+});
+
+describe('time-based sobering', () => {
+  it('does not lower the level during the grace period after a drink', () => {
+    const state = createGameState();
+
+    state.orderDrink('vodka');
+    const level = state.drunkenness();
+
+    state.passTime(SOBERING_DELAY_SECONDS - 0.1);
+
+    expect(state.drunkenness()).toBeCloseTo(level);
+    expect(state.soberingProgress()).toBeCloseTo(
+      SOBERING_DELAY_SECONDS - 0.1,
+    );
+  });
+
+  it('drains drunkenness gradually once the pause is long enough', () => {
+    const state = createGameState();
+
+    state.orderDrink('whisky');
+    state.orderDrink('whisky');
+    const level = state.drunkenness();
+
+    state.passTime(SOBERING_DELAY_SECONDS + 2);
+
+    const expected =
+      level - 2 * SOBERING_PER_SECOND;
+
+    expect(state.drunkenness()).toBeCloseTo(expected);
+    expect(state.drunkenness()).toBeLessThan(level);
+
+    state.passTime(30);
+
+    expect(state.drunkenness()).toBe(0);
+    expect(state.drunkennessLabel()).toBe('Józan');
+    expect(state.isCollapsed()).toBe(false);
+  });
+
+  it('restarts the grace timer whenever Csaba orders again', () => {
+    const state = createGameState();
+
+    state.orderDrink('gin');
+    state.passTime(SOBERING_DELAY_SECONDS + 1);
+    const afterFirstPause = state.drunkenness();
+
+    expect(state.soberingProgress()).toBe(SOBERING_DELAY_SECONDS);
+
+    state.orderDrink('gin');
+    expect(state.soberingProgress()).toBe(0);
+
+    state.passTime(1);
+
+    // The fresh order paused the drain again.
+    expect(state.drunkenness()).toBeCloseTo(
+      Math.min(1, afterFirstPause + 0.24),
+    );
+  });
+
+  it('ignores invalid and negative time steps', () => {
+    const state = createGameState();
+
+    state.orderDrink('unikum');
+    const level = state.drunkenness();
+
+    state.passTime(-5);
+    state.passTime(Number.NaN);
+
+    expect(state.drunkenness()).toBe(level);
   });
 });

@@ -1,5 +1,11 @@
 import type { PubSceneLayout, ScenePosition } from './pub-scene.models';
-import { isInsideRoom } from './pub-scene.data';
+import {
+  getDoorwayPoints,
+  getSceneArea,
+  isInsideDoorway,
+  isInsideExterior,
+  isInsideRoom,
+} from './pub-scene.data';
 
 /**
  * Pure helpers that keep Csaba inside the pub and out of the furniture.
@@ -78,27 +84,122 @@ function intersectsTable(
   });
 }
 
-/** True when Csaba can stand at the position without clipping the furniture. */
+function intersectsOutdoorTable(
+  layout: PubSceneLayout,
+  position: ScenePosition,
+  radius: number,
+): boolean {
+  return layout.exterior.tables.some((table) => {
+    const dx = position.x - table.x;
+    const dz = position.z - table.z;
+
+    // Chairs surround every table, so keep a generous chair clearance.
+    return Math.hypot(dx, dz) <= table.radius + 0.85 + radius;
+  });
+}
+
+function intersectsTree(
+  layout: PubSceneLayout,
+  position: ScenePosition,
+  radius: number,
+): boolean {
+  return layout.exterior.trees.some((tree) => {
+    const dx = position.x - tree.x;
+    const dz = position.z - tree.z;
+
+    return Math.hypot(dx, dz) <= 0.55 + radius;
+  });
+}
+
+function intersectsBusStop(
+  layout: PubSceneLayout,
+  position: ScenePosition,
+  radius: number,
+): boolean {
+  const { busStop } = layout.exterior;
+
+  return (
+    Math.abs(position.x - busStop.x) <= busStop.width / 2 + radius &&
+    Math.abs(position.z - busStop.z) <= busStop.depth / 2 + radius
+  );
+}
+
+/**
+ * True when Csaba can stand at the position without clipping furniture. The
+ * walkable world is the pub interior plus the street in front of it, joined
+ * only by the doorway in the panel house facade.
+ */
 export function isWalkable(
   layout: PubSceneLayout,
   position: ScenePosition,
   options?: WalkOptions,
 ): boolean {
   const { roomMargin, radius, tableClearance } = resolveOptions(options);
+  const insideRoom = isInsideRoom(layout, position, roomMargin);
+  const inDoorway = isInsideDoorway(layout, position, radius);
+  const onStreet = isInsideExterior(layout, position, radius);
 
-  if (!isInsideRoom(layout, position, roomMargin)) {
+  if (!insideRoom && !inDoorway && !onStreet) {
     return false;
   }
 
-  if (intersectsBar(layout, position, radius)) {
-    return false;
+  if (insideRoom) {
+    if (intersectsBar(layout, position, radius)) {
+      return false;
+    }
+
+    if (intersectsBackCabinet(layout, position, radius)) {
+      return false;
+    }
+
+    if (intersectsTable(layout, position, radius, tableClearance)) {
+      return false;
+    }
   }
 
-  if (intersectsBackCabinet(layout, position, radius)) {
-    return false;
+  if (onStreet) {
+    if (intersectsOutdoorTable(layout, position, radius)) {
+      return false;
+    }
+
+    if (intersectsTree(layout, position, radius)) {
+      return false;
+    }
+
+    if (intersectsBusStop(layout, position, radius)) {
+      return false;
+    }
   }
 
-  return !intersectsTable(layout, position, radius, tableClearance);
+  return true;
+}
+
+/**
+ * Builds the waypoint list for a trip. Street ↔ interior trips always pass
+ * through both sides of the doorway, so a tapped floor point or a character
+ * never leaves Csaba stuck against the facade.
+ */
+export function planPath(
+  layout: PubSceneLayout,
+  from: ScenePosition,
+  to: ScenePosition,
+  options?: WalkOptions,
+): readonly ScenePosition[] {
+  const resolvedTarget = resolveWalkTarget(layout, to, options);
+  const fromArea = getSceneArea(layout, from);
+  const toArea = getSceneArea(layout, resolvedTarget);
+
+  if (fromArea === toArea) {
+    return [resolvedTarget];
+  }
+
+  const doorway = getDoorwayPoints(layout);
+  const waypoints =
+    fromArea === 'street'
+      ? [doorway.outside, doorway.inside, resolvedTarget]
+      : [doorway.inside, doorway.outside, resolvedTarget];
+
+  return waypoints;
 }
 
 /**
