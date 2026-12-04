@@ -17,9 +17,10 @@ import {
 import type { CharacterId } from '../../core/pub-scene.models';
 import { PubSceneStore } from '../../core/pub-scene-store';
 import {
-  isDialogueGuestId,
-  type DialogueGuestId,
+  isDialogueRegularId,
+  type DialogueRegularId,
 } from '../../data/dialogues.data';
+import { createDialogueState } from '../../services/dialogue.service';
 import { GameStateService } from '../../services/game-state.service';
 import { DialogueBoxComponent } from '../dialogue-box/dialogue-box.component';
 import { HudComponent } from '../hud/hud.component';
@@ -178,9 +179,82 @@ import type { PubSceneHandle } from './pub-scene.builder';
                 </div>
 
                 @if (isKataDialogue()) {
-                  <p class="pub-dialogue-quote" data-testid="pub-kata-question">
-                    „Mit iszik, Csaba? A pultnál mindig akad egy hely.”
-                  </p>
+                  <div
+                    class="kata-chat"
+                    data-testid="kata-dialogue"
+                    [attr.data-dialogue-node]="kataNodeId()"
+                  >
+                    @if (!kataHasReacted()) {
+                      <div class="kata-chat-lines" data-testid="kata-dialogue-lines">
+                        @for (line of kataLines(); track $index) {
+                          <p
+                            class="pub-dialogue-quote kata-chat-line"
+                            [attr.data-testid]="$index === 0 ? 'pub-kata-question' : null"
+                          >
+                            „{{ line }}”
+                          </p>
+                        }
+                      </div>
+
+                      @if (kataHasMoreLines()) {
+                        <button
+                          type="button"
+                          class="kata-chat-next-line"
+                          data-testid="kata-dialogue-next-line"
+                          (click)="revealNextKataLine()"
+                        >
+                          Tovább…
+                        </button>
+                      }
+
+                      <div
+                        class="kata-chat-choices"
+                        role="group"
+                        aria-label="Csaba válaszai Katának"
+                        data-testid="kata-dialogue-choices"
+                      >
+                        @for (choice of kataChoices(); track choice.id) {
+                          <button
+                            type="button"
+                            class="kata-chat-choice"
+                            [attr.data-testid]="'kata-dialogue-choice-' + choice.id"
+                            (click)="chooseKata(choice.id)"
+                          >
+                            {{ choice.text }}
+                          </button>
+                        }
+                      </div>
+                    } @else {
+                      <p
+                        class="pub-dialogue-quote kata-chat-reaction"
+                        data-testid="kata-dialogue-reaction"
+                        aria-live="polite"
+                      >
+                        „{{ kataChatReaction() }}”
+                      </p>
+
+                      <div class="kata-chat-actions">
+                        @if (kataCanAdvance()) {
+                          <button
+                            type="button"
+                            class="kata-chat-continue"
+                            data-testid="kata-dialogue-continue"
+                            (click)="advanceKata()"
+                          >
+                            Tovább a beszélgetésben
+                          </button>
+                        }
+                        <button
+                          type="button"
+                          class="kata-chat-restart"
+                          data-testid="kata-dialogue-restart"
+                          (click)="restartKata()"
+                        >
+                          Másik téma
+                        </button>
+                      </div>
+                    }
+                  </div>
 
                   <div
                     class="pub-drink-options"
@@ -594,10 +668,26 @@ export class PubSceneComponent {
   protected readonly isKataDialogue = computed(
     () => this.store.dialogueCharacter()?.id === 'kata',
   );
-  protected readonly guestDialogueId = computed<DialogueGuestId | null>(() => {
+
+  /**
+   * Kata's bar chat is driven by the same dialogue graph as the regulars. The
+   * local state keeps her drink menu and her stories independent, while still
+   * reacting to Csaba's drunkenness and rotating through her topics.
+   */
+  private readonly kataDialogue = createDialogueState(() =>
+    this.gameState.drunkenness(),
+  );
+  protected readonly kataNodeId = this.kataDialogue.activeNodeId;
+  protected readonly kataLines = this.kataDialogue.visibleLines;
+  protected readonly kataHasMoreLines = this.kataDialogue.hasMoreLines;
+  protected readonly kataChoices = this.kataDialogue.choices;
+  protected readonly kataChatReaction = this.kataDialogue.reactionText;
+  protected readonly kataCanAdvance = this.kataDialogue.canAdvance;
+  protected readonly kataHasReacted = this.kataDialogue.hasReacted;
+  protected readonly guestDialogueId = computed<DialogueRegularId | null>(() => {
     const id = this.store.dialogueCharacter()?.id;
 
-    return id !== undefined && isDialogueGuestId(id) ? id : null;
+    return id !== undefined && isDialogueRegularId(id) ? id : null;
   });
   protected readonly canvasBlurFilter = computed(() => {
     const px = this.gameState.blurPx();
@@ -647,6 +737,17 @@ export class PubSceneComponent {
       this.handle?.setDrunkenness(level);
     });
 
+    effect(() => {
+      // Opening Kata's bar panel also starts her multi-round chat. Closing the
+      // panel resets the local conversation so the next visit starts a new
+      // topic instead of repeating the previous story.
+      if (this.isKataDialogue()) {
+        this.kataDialogue.open('kata');
+      } else {
+        this.kataDialogue.close();
+      }
+    });
+
     this.destroyRef.onDestroy(() => {
       this.teardown();
     });
@@ -665,19 +766,19 @@ export class PubSceneComponent {
     // Selecting a regular from the roster is already an interaction, so open
     // their branching conversation right away. Kata keeps her dedicated drink
     // button and Csaba has no dialogue of his own.
-    if (!isSelected && isDialogueGuestId(id)) {
+    if (!isSelected && isDialogueRegularId(id)) {
       this.store.openDialogue(id);
       this.handle?.walkToCharacter(id);
     }
   }
 
   protected isGuestCharacter(id: CharacterId): boolean {
-    return isDialogueGuestId(id);
+    return isDialogueRegularId(id);
   }
 
   /** Opens the branching dialogue for Dénes, Jani or Robi. */
   protected startGuestDialogue(id: CharacterId): void {
-    if (!isDialogueGuestId(id)) {
+    if (!isDialogueRegularId(id)) {
       return;
     }
 
@@ -706,6 +807,26 @@ export class PubSceneComponent {
     this.store.selectCharacter('kata');
     this.store.openDialogue('kata');
     this.handle?.walkToCharacter('kata');
+  }
+
+  /** Reveals one more sentence of Kata's current story. */
+  protected revealNextKataLine(): void {
+    this.kataDialogue.revealNextLine();
+  }
+
+  /** Picks one of Csaba's answers in Kata's bar chat. */
+  protected chooseKata(choiceId: string): void {
+    this.kataDialogue.choose(choiceId);
+  }
+
+  /** Walks to the node Kata's last answer pointed at. */
+  protected advanceKata(): void {
+    this.kataDialogue.advance();
+  }
+
+  /** Starts another one of Kata's topics without closing the bar panel. */
+  protected restartKata(): void {
+    this.kataDialogue.restart();
   }
 
   protected orderDrink(id: DrinkId): void {

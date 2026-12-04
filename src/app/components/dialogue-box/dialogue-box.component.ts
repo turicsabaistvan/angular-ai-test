@@ -10,15 +10,20 @@ import type { DialogueGuestId } from '../../data/dialogues.data';
 import { DialogueService } from '../../services/dialogue.service';
 
 /**
- * Branching conversation panel for Dénes, Jani and Robi. The guest asks a
- * question, Csaba picks one of the predefined answer buttons, and the guest
- * reacts. Both the question and the reactions switch to a drunken variant once
- * Csaba's drunkenness passes the threshold in `dialogues.data.ts`.
+ * Branching conversation panel for the regulars. A node can hold several
+ * sentences; they are revealed one at a time in the compact bottom bar so the
+ * 3D pub stays visible. Answer buttons either end the branch or carry a
+ * `nextNodeId`, in which case a "Tovább" button walks to the guest's next
+ * reaction / story node.
  */
 @Component({
   selector: 'app-dialogue-box',
   template: `
-    <div class="pub-dialogue dialogue-box" data-testid="pub-dialogue">
+    <div
+      class="pub-dialogue dialogue-box"
+      data-testid="pub-dialogue"
+      [attr.data-dialogue-node]="activeNodeId()"
+    >
       <div
         class="dialogue-inner"
         data-testid="dialogue-box"
@@ -55,11 +60,29 @@ import { DialogueService } from '../../services/dialogue.service';
           </button>
         </div>
 
-        <p class="pub-dialogue-quote" data-testid="dialogue-prompt">
-          „{{ promptText() }}”
-        </p>
-
         @if (!hasReacted()) {
+          <div class="dialogue-lines" data-testid="dialogue-lines">
+            @for (line of visibleLines(); track $index) {
+              <p
+                class="pub-dialogue-quote dialogue-line"
+                [attr.data-testid]="$index === 0 ? 'dialogue-prompt' : null"
+              >
+                „{{ line }}”
+              </p>
+            }
+          </div>
+
+          @if (hasMoreLines()) {
+            <button
+              type="button"
+              class="dialogue-next-line"
+              data-testid="dialogue-next-line"
+              (click)="revealNextLine()"
+            >
+              Tovább…
+            </button>
+          }
+
           <div
             class="dialogue-choices"
             role="group"
@@ -87,13 +110,23 @@ import { DialogueService } from '../../services/dialogue.service';
           </p>
 
           <div class="dialogue-actions">
+            @if (canAdvance()) {
+              <button
+                type="button"
+                class="dialogue-continue"
+                data-testid="dialogue-continue"
+                (click)="advance()"
+              >
+                Tovább a beszélgetésben
+              </button>
+            }
             <button
               type="button"
               class="dialogue-restart"
               data-testid="dialogue-restart"
               (click)="restart()"
             >
-              Újra kérdezhetnék
+              Másik téma
             </button>
             <button
               type="button"
@@ -149,6 +182,39 @@ import { DialogueService } from '../../services/dialogue.service';
         text-transform: uppercase;
       }
 
+      /* The whole node stays in the compact bottom sheet; longer stories
+         scroll inside this small block instead of growing the sheet. */
+      .dialogue-lines {
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+        max-height: 5.4rem;
+        margin-top: 0.15rem;
+        overflow-y: auto;
+        scrollbar-width: thin;
+      }
+
+      .dialogue-line {
+        margin: 0;
+      }
+
+      .dialogue-next-line {
+        align-self: flex-start;
+        padding: 0.15rem 0.5rem;
+        border: 1px dashed rgba(201, 161, 95, 0.45);
+        border-radius: 999px;
+        background: transparent;
+        color: var(--gold);
+        cursor: pointer;
+        font-size: 0.64rem;
+      }
+
+      .dialogue-next-line:hover,
+      .dialogue-next-line:focus-visible {
+        border-style: solid;
+        color: var(--gold-bright);
+      }
+
       .dialogue-choices {
         display: flex;
         flex-wrap: wrap;
@@ -196,7 +262,8 @@ import { DialogueService } from '../../services/dialogue.service';
         margin-top: 0.5rem;
       }
 
-      .dialogue-restart {
+      .dialogue-restart,
+      .dialogue-continue {
         padding: 0.4rem 0.7rem;
         border: 1px solid var(--gold);
         border-radius: 999px;
@@ -207,10 +274,22 @@ import { DialogueService } from '../../services/dialogue.service';
         font-weight: 700;
       }
 
-      .dialogue-restart:hover,
-      .dialogue-restart:focus-visible {
+      .dialogue-continue {
         background: var(--gold);
         color: var(--ink-deep);
+      }
+
+      .dialogue-restart:hover,
+      .dialogue-restart:focus-visible,
+      .dialogue-continue:hover,
+      .dialogue-continue:focus-visible {
+        background: var(--gold);
+        color: var(--ink-deep);
+      }
+
+      .dialogue-continue:hover,
+      .dialogue-continue:focus-visible {
+        background: var(--gold-bright);
       }
 
       .dialogue-restart-ghost {
@@ -239,9 +318,12 @@ export class DialogueBoxComponent {
 
   protected readonly speakerName = this.dialogue.speakerName;
   protected readonly speakerRole = this.dialogue.speakerRole;
-  protected readonly promptText = this.dialogue.promptText;
+  protected readonly activeNodeId = this.dialogue.activeNodeId;
+  protected readonly visibleLines = this.dialogue.visibleLines;
+  protected readonly hasMoreLines = this.dialogue.hasMoreLines;
   protected readonly choices = this.dialogue.choices;
   protected readonly reactionText = this.dialogue.reactionText;
+  protected readonly canAdvance = this.dialogue.canAdvance;
   protected readonly isDrunk = this.dialogue.isDrunk;
   protected readonly hasReacted = this.dialogue.hasReacted;
 
@@ -257,8 +339,16 @@ export class DialogueBoxComponent {
     this.dialogue.choose(choiceId);
   }
 
+  protected advance(): void {
+    this.dialogue.advance();
+  }
+
+  protected revealNextLine(): void {
+    this.dialogue.revealNextLine();
+  }
+
   protected restart(): void {
-    this.dialogue.open(this.characterId());
+    this.dialogue.restart();
   }
 
   protected close(): void {
