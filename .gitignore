@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Build output
+out/
+dist/
+.angular/
+
+# Test output
+coverage/
+playwright-report/
+test-results/
+
+# Environment and local files
+.env
+.env.*
+*.log
+.DS_Store
