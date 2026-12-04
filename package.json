@@ -1,0 +1,38 @@
+{
+  "name": "fade-and-fortune",
+  "version": "1.0.0",
+  "description": "Landing page for Fade & Fortune barbershop and hair salon",
+  "private": true,
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve",
+    "build": "ng build",
+    "watch": "ng build --watch --configuration development",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "npm run build && playwright test",
+    "serve:static": "node scripts/serve-static.mjs"
+  },
+  "dependencies": {
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/platform-browser": "^22.3.0",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.0",
+    "@angular/cli": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.0",
+    "@eslint/js": "^10.0.0",
+    "@playwright/test": "^1.65.0",
+    "@types/node": "^26.0.0",
+    "angular-eslint": "^22.8.0",
+    "eslint": "^10.0.0",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.0"
+  }
+}
