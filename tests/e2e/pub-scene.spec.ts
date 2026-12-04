@@ -56,6 +56,38 @@ test.describe('Gránit presszó 3D scene', () => {
     await expect(toggle).toContainText('Kamera forgatása');
   });
 
+  test('switches between the overview and follow cameras', async ({ page }) => {
+    const toggle = page.getByTestId('pub-toggle-camera');
+
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(toggle).toContainText('Csaba követése');
+
+    await toggle.click();
+
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(toggle).toContainText('Áttekintő kamera');
+
+    await toggle.click();
+
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('shows the virtual joystick and drunkenness control', async ({ page }) => {
+    await expect(page.getByTestId('pub-joystick')).toBeVisible();
+
+    const slider = page.getByTestId('pub-drunkenness');
+    await expect(slider).toBeVisible();
+    await expect(slider).toHaveValue('0');
+
+    await slider.evaluate((input: HTMLInputElement) => {
+      input.value = '0.5';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    await expect(slider).toHaveValue('0.5');
+    await expect(page.getByTestId('pub-scene')).toContainText('50%');
+  });
+
   test('resets the view and clears the selected character', async ({ page }) => {
     await page.getByTestId('pub-character-robi').click();
     await expect(page.getByTestId('pub-character-detail')).toContainText('Robi');

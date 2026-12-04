@@ -1,15 +1,25 @@
 import * as THREE from 'three';
 import type {
+  CameraMode,
   CharacterId,
   PubCharacter,
   PubSceneLayout,
   RoundTableSpec,
+  ScenePosition,
 } from '../../core/pub-scene.models';
 import {
   PUB_CHARACTERS,
   PUB_SCENE_LAYOUT,
   characterAssetPath,
 } from '../../core/pub-scene.data';
+import {
+  approachPosition,
+  cameraRelativeDirection,
+  distanceBetween,
+  resolveWalkTarget,
+  stepTowards,
+  type WalkOptions,
+} from '../../core/pub-scene-movement';
 import {
   createAwningTexture,
   createChalkboardTexture,
@@ -23,6 +33,11 @@ import {
 } from './pub-scene.art';
 
 const OUTLINE_COLOR = 0x0d0b09;
+
+interface MutablePosition {
+  x: number;
+  z: number;
+}
 
 interface CharacterRig {
   readonly id: CharacterId;
@@ -44,6 +59,11 @@ interface MeshOptions {
   readonly shadow?: boolean;
 }
 
+export interface PubSceneCallbacks {
+  /** Fired once Csaba has walked close enough to the tapped character. */
+  readonly onCharacterReached?: (id: CharacterId) => void;
+}
+
 export interface PubSceneHandle {
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
@@ -52,9 +72,15 @@ export interface PubSceneHandle {
   frame(time: number): void;
   setSelected(id: CharacterId | null): void;
   setAutoRotate(value: boolean): void;
-  orbitBy(delta: number): void;
+  setDrunkenness(value: number): void;
+  setCameraMode(mode: CameraMode): void;
+  setMoveInput(x: number, y: number): void;
+  orbitBy(deltaX: number, deltaY: number): void;
+  walkTo(point: ScenePosition): void;
+  walkToCharacter(id: CharacterId): void;
   resetView(): void;
   pick(clientX: number, clientY: number, rect: DOMRect): CharacterId | null;
+  pickFloor(clientX: number, clientY: number, rect: DOMRect): ScenePosition | null;
   dispose(): void;
 }
 
@@ -955,7 +981,10 @@ function buildLights(scene: THREE.Scene, layout: PubSceneLayout): void {
   scene.add(windowLight);
 }
 
-export function createPubScene(canvas: HTMLCanvasElement): PubSceneHandle {
+export function createPubScene(
+  canvas: HTMLCanvasElement,
+  callbacks: PubSceneCallbacks = {},
+): PubSceneHandle {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -1003,10 +1032,174 @@ export function createPubScene(canvas: HTMLCanvasElement): PubSceneHandle {
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
+  const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const floorHit = new THREE.Vector3();
+  const walkOptions: WalkOptions = {
+    roomMargin: 0.55,
+    radius: 0.35,
+    tableClearance: 0.7,
+  };
+
+  const csabaCharacter = PUB_CHARACTERS.find((character) => character.id === 'csaba');
+  const playerPosition: MutablePosition = {
+    x: csabaCharacter?.position.x ?? 0,
+    z: csabaCharacter?.position.z ?? 0,
+  };
+  const csabaRig = rigs.find((rig) => rig.id === 'csaba');
+
   let autoRotate = true;
+  let drunkenness = 0;
+  let cameraMode: CameraMode = 'overview';
   let manualAzimuth = 0;
+  let manualPolar = 0;
   let currentAzimuth = 0;
   let selectedId: CharacterId | null = null;
+  let walkTarget: ScenePosition | null = null;
+  let pendingDialogue: CharacterId | null = null;
+  let moveInput = { x: 0, y: 0 };
+  let lastFrameTime: number | null = null;
+  let walkPhase = 0;
+  let isWalking = false;
+
+  const cameraPosition = camera.position.clone();
+  const lookTarget = new THREE.Vector3(0, 2.15, -1.4);
+  const desiredCameraPosition = new THREE.Vector3();
+  const desiredLookTarget = new THREE.Vector3();
+
+  const clamp = (value: number, min: number, max: number): number =>
+    Math.max(min, Math.min(max, value));
+
+  const aimRay = (clientX: number, clientY: number, rect: DOMRect): void => {
+    const width = rect.width || 1;
+    const height = rect.height || 1;
+    pointer.x = ((clientX - rect.left) / width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+  };
+
+  const updateMovement = (dt: number, seconds: number): void => {
+    if (dt <= 0) {
+      return;
+    }
+
+    // A little drink slows Csaba down and makes his steps wander.
+    const speed = Math.max(0.9, 2.5 - drunkenness * 0.6);
+    const inputMagnitude = Math.hypot(moveInput.x, moveInput.y);
+    isWalking = false;
+
+    if (inputMagnitude > 0.12) {
+      const direction = cameraRelativeDirection(
+        currentAzimuth,
+        moveInput.x,
+        moveInput.y,
+      );
+      const magnitude = Math.hypot(direction.x, direction.z) || 1;
+      let dirX = direction.x / magnitude;
+      let dirZ = direction.z / magnitude;
+
+      if (drunkenness > 0) {
+        const sway = Math.sin(seconds * 2.6) * 0.45 * drunkenness;
+        const cos = Math.cos(sway);
+        const sin = Math.sin(sway);
+        const swayX = dirX * cos - dirZ * sin;
+        const swayZ = dirX * sin + dirZ * cos;
+        dirX = swayX;
+        dirZ = swayZ;
+      }
+
+      const step = speed * dt;
+      const next = stepTowards(
+        layout,
+        playerPosition,
+        { x: playerPosition.x + dirX * step, z: playerPosition.z + dirZ * step },
+        step,
+        walkOptions,
+      );
+      const travelled = distanceBetween(next, playerPosition);
+      playerPosition.x = next.x;
+      playerPosition.z = next.z;
+      isWalking = travelled > 1e-4;
+      walkPhase += travelled * 6;
+      return;
+    }
+
+    walkPhase = 0;
+
+    if (!walkTarget) {
+      return;
+    }
+
+    const step = speed * dt;
+    const next = stepTowards(layout, playerPosition, walkTarget, step, walkOptions);
+    const travelled = distanceBetween(next, playerPosition);
+    playerPosition.x = next.x;
+    playerPosition.z = next.z;
+    isWalking = travelled > 1e-4;
+    walkPhase += travelled * 6;
+
+    if (distanceBetween(playerPosition, walkTarget) < 0.08) {
+      playerPosition.x = walkTarget.x;
+      playerPosition.z = walkTarget.z;
+      walkTarget = null;
+      isWalking = false;
+
+      if (pendingDialogue) {
+        const id = pendingDialogue;
+        pendingDialogue = null;
+        callbacks.onCharacterReached?.(id);
+      }
+
+      return;
+    }
+
+    if (travelled < 1e-4) {
+      walkTarget = null;
+      pendingDialogue = null;
+      isWalking = false;
+    }
+  };
+
+  const updateCamera = (seconds: number): void => {
+    const swing = autoRotate ? Math.sin(seconds * 0.32) * 0.16 : 0;
+    const targetAzimuth = manualAzimuth + swing;
+    currentAzimuth += (targetAzimuth - currentAzimuth) * 0.08;
+
+    if (cameraMode === 'follow') {
+      const followRadius = 4.8;
+      desiredCameraPosition.set(
+        playerPosition.x + Math.sin(currentAzimuth) * followRadius,
+        2.4 + manualPolar * 2.6,
+        playerPosition.z + Math.cos(currentAzimuth) * followRadius,
+      );
+      desiredLookTarget.set(playerPosition.x, 1.35, playerPosition.z);
+    } else {
+      const radius = 12.8;
+      desiredCameraPosition.set(
+        Math.sin(currentAzimuth) * radius,
+        3.4 + manualPolar * 5.5,
+        Math.cos(currentAzimuth) * radius,
+      );
+      desiredLookTarget.set(0, 2.15, -1.4);
+    }
+
+    const smoothing = cameraMode === 'follow' ? 0.16 : 0.1;
+    cameraPosition.lerp(desiredCameraPosition, smoothing);
+    lookTarget.lerp(desiredLookTarget, smoothing);
+    camera.position.copy(cameraPosition);
+
+    if (drunkenness > 0) {
+      // The buzz: a slow sinusoid on all three axes plus a hint of roll.
+      camera.position.x += Math.sin(seconds * 2.1) * 0.34 * drunkenness;
+      camera.position.y += Math.cos(seconds * 1.6) * 0.16 * drunkenness;
+      camera.position.z += Math.cos(seconds * 1.3) * 0.24 * drunkenness;
+    }
+
+    camera.lookAt(lookTarget);
+
+    if (drunkenness > 0) {
+      camera.rotateZ(Math.sin(seconds * 1.8) * 0.03 * drunkenness);
+    }
+  };
 
   const handle: PubSceneHandle = {
     scene,
@@ -1022,22 +1215,32 @@ export function createPubScene(canvas: HTMLCanvasElement): PubSceneHandle {
     },
     frame(time: number): void {
       const seconds = time / 1000;
-      const targetAzimuth =
-        manualAzimuth + (autoRotate ? Math.sin(seconds * 0.32) * 0.16 : 0);
-      currentAzimuth += (targetAzimuth - currentAzimuth) * 0.08;
+      const dt =
+        lastFrameTime === null
+          ? 0
+          : Math.min(Math.max((time - lastFrameTime) / 1000, 0), 0.05);
+      lastFrameTime = time;
 
-      const radius = 12.8;
-      camera.position.set(
-        Math.sin(currentAzimuth) * radius,
-        3.4,
-        Math.cos(currentAzimuth) * radius,
-      );
-      camera.lookAt(0, 2.15, -1.4);
+      updateMovement(dt, seconds);
+      updateCamera(seconds);
 
       for (const rig of rigs) {
-        const bob = Math.sin(seconds * 1.4 + rig.phase) * 0.012;
-        rig.sprite.position.y = rig.baseY + bob;
-        rig.label.position.y = rig.labelBaseY + bob;
+        const isPlayer = rig.id === 'csaba';
+        const idleBob = Math.sin(seconds * 1.4 + rig.phase) * 0.012;
+        const stepBob =
+          isPlayer && isWalking ? Math.abs(Math.sin(walkPhase)) * 0.05 : 0;
+
+        rig.sprite.position.y = rig.baseY + idleBob + stepBob;
+        rig.label.position.y = rig.labelBaseY + idleBob + stepBob;
+
+        if (isPlayer) {
+          rig.sprite.position.x = playerPosition.x;
+          rig.sprite.position.z = playerPosition.z;
+          rig.label.position.x = playerPosition.x;
+          rig.label.position.z = playerPosition.z;
+          rig.ring.position.x = playerPosition.x;
+          rig.ring.position.z = playerPosition.z;
+        }
 
         if (rig.ring.visible) {
           rig.ring.material.opacity = 0.58 + Math.sin(seconds * 3.2) * 0.2;
@@ -1056,19 +1259,66 @@ export function createPubScene(canvas: HTMLCanvasElement): PubSceneHandle {
     setAutoRotate(value: boolean): void {
       autoRotate = value;
     },
-    orbitBy(delta: number): void {
-      manualAzimuth = Math.max(-0.62, Math.min(0.62, manualAzimuth + delta));
+    setDrunkenness(value: number): void {
+      drunkenness = clamp(value, 0, 1);
+    },
+    setCameraMode(mode: CameraMode): void {
+      cameraMode = mode;
+    },
+    setMoveInput(x: number, y: number): void {
+      const magnitude = Math.hypot(x, y);
+      const scale = magnitude > 1 ? 1 / magnitude : 1;
+      moveInput = { x: x * scale, y: y * scale };
+
+      if (Math.hypot(moveInput.x, moveInput.y) > 0.12) {
+        walkTarget = null;
+        pendingDialogue = null;
+      }
+    },
+    orbitBy(deltaX: number, deltaY: number): void {
+      manualAzimuth = clamp(manualAzimuth + deltaX, -Math.PI, Math.PI);
+      manualPolar = clamp(manualPolar + deltaY, -0.45, 0.75);
+    },
+    walkTo(point: ScenePosition): void {
+      walkTarget = resolveWalkTarget(layout, point, walkOptions);
+      pendingDialogue = null;
+      moveInput = { x: 0, y: 0 };
+    },
+    walkToCharacter(id: CharacterId): void {
+      const rig = rigs.find((candidate) => candidate.id === id);
+
+      if (!rig || id === 'csaba') {
+        walkTarget = null;
+        return;
+      }
+
+      const characterPosition: ScenePosition = {
+        x: rig.sprite.position.x,
+        z: rig.sprite.position.z,
+      };
+
+      walkTarget = approachPosition(
+        layout,
+        characterPosition,
+        playerPosition,
+        walkOptions,
+      );
+      pendingDialogue = id;
+      moveInput = { x: 0, y: 0 };
     },
     resetView(): void {
       manualAzimuth = 0;
+      manualPolar = 0;
       currentAzimuth = 0;
+      walkTarget = null;
+      pendingDialogue = null;
+      moveInput = { x: 0, y: 0 };
+      cameraMode = 'overview';
+      cameraPosition.set(0, 3.4, 12.8);
+      lookTarget.set(0, 2.15, -1.4);
     },
     pick(clientX: number, clientY: number, rect: DOMRect): CharacterId | null {
-      const width = rect.width || 1;
-      const height = rect.height || 1;
-      pointer.x = ((clientX - rect.left) / width) * 2 - 1;
-      pointer.y = -((clientY - rect.top) / height) * 2 + 1;
-      raycaster.setFromCamera(pointer, camera);
+      aimRay(clientX, clientY, rect);
 
       const hits = raycaster.intersectObjects(sprites, false);
 
@@ -1082,11 +1332,33 @@ export function createPubScene(canvas: HTMLCanvasElement): PubSceneHandle {
 
       return null;
     },
+    pickFloor(
+      clientX: number,
+      clientY: number,
+      rect: DOMRect,
+    ): ScenePosition | null {
+      aimRay(clientX, clientY, rect);
+
+      if (!raycaster.ray.intersectPlane(floorPlane, floorHit)) {
+        return null;
+      }
+
+      return { x: floorHit.x, z: floorHit.z };
+    },
     dispose(): void {
       disposeScene(scene, [woodTexture, floorTexture, gradient]);
       renderer.dispose();
     },
   };
+
+  if (csabaRig) {
+    csabaRig.sprite.position.x = playerPosition.x;
+    csabaRig.sprite.position.z = playerPosition.z;
+    csabaRig.label.position.x = playerPosition.x;
+    csabaRig.label.position.z = playerPosition.z;
+    csabaRig.ring.position.x = playerPosition.x;
+    csabaRig.ring.position.z = playerPosition.z;
+  }
 
   handle.setSelected(null);
 

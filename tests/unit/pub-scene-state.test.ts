@@ -9,6 +9,9 @@ describe('createPubSceneState', () => {
     expect(state.characters()).toHaveLength(5);
     expect(state.selectedCharacter()).toBeNull();
     expect(state.autoRotate()).toBe(true);
+    expect(state.cameraMode()).toBe('overview');
+    expect(state.drunkenness()).toBe(0);
+    expect(state.dialogueCharacter()).toBeNull();
     expect(state.sceneStatus()).toBe('idle');
     expect(state.isLoading()).toBe(false);
     expect(state.isFallback()).toBe(false);
@@ -49,6 +52,58 @@ describe('createPubSceneState', () => {
     expect(state.autoRotate()).toBe(false);
   });
 
+  it('toggles between the overview and follow cameras', () => {
+    const state = createPubSceneState();
+
+    state.toggleCameraMode();
+    expect(state.cameraMode()).toBe('follow');
+
+    state.toggleCameraMode();
+    expect(state.cameraMode()).toBe('overview');
+
+    state.setCameraMode('follow');
+    expect(state.cameraMode()).toBe('follow');
+  });
+
+  it('clamps the drunkenness level to the 0–1 range', () => {
+    const state = createPubSceneState();
+
+    state.setDrunkenness(0.45);
+    expect(state.drunkenness()).toBe(0.45);
+
+    state.setDrunkenness(-2);
+    expect(state.drunkenness()).toBe(0);
+
+    state.setDrunkenness(8);
+    expect(state.drunkenness()).toBe(1);
+
+    state.setDrunkenness(Number.NaN);
+    expect(state.drunkenness()).toBe(1);
+  });
+
+  it('opens a dialogue and selects the speaker', () => {
+    const state = createPubSceneState();
+
+    state.openDialogue('denes');
+
+    expect(state.dialogueCharacter()?.name).toBe('Dénes');
+    expect(state.selectedCharacter()?.id).toBe('denes');
+
+    state.closeDialogue();
+
+    expect(state.dialogueCharacter()).toBeNull();
+    expect(state.selectedCharacter()?.id).toBe('denes');
+  });
+
+  it('ignores dialogue requests for unknown characters', () => {
+    const state = createPubSceneState();
+
+    state.openDialogue('unknown-id' as CharacterId);
+
+    expect(state.dialogueCharacter()).toBeNull();
+    expect(state.selectedCharacter()).toBeNull();
+  });
+
   it('tracks the scene lifecycle', () => {
     const state = createPubSceneState();
 
@@ -67,12 +122,18 @@ describe('createPubSceneState', () => {
     const state = createPubSceneState();
 
     state.selectCharacter('robi');
+    state.openDialogue('robi');
     state.toggleAutoRotate();
+    state.toggleCameraMode();
+    state.setDrunkenness(0.8);
     state.markReady();
     state.reset();
 
     expect(state.selectedCharacter()).toBeNull();
+    expect(state.dialogueCharacter()).toBeNull();
     expect(state.autoRotate()).toBe(true);
+    expect(state.cameraMode()).toBe('overview');
+    expect(state.drunkenness()).toBe(0);
     expect(state.sceneStatus()).toBe('idle');
   });
 });
