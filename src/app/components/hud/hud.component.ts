@@ -76,17 +76,20 @@ import { GameStateService } from '../../services/game-state.service';
   styles: [
     `
       :host {
+        display: block;
         pointer-events: none;
       }
 
       .hud-root {
-        position: absolute;
-        inset: 0;
+        position: static;
         display: block;
       }
 
+      /* The blur/tint overlay still covers the whole canvas, but the status
+         panel itself is now a normal flow box so the parent can stack it above
+         the title on narrow screens without overlap. */
       .hud-blur {
-        position: absolute;
+        position: fixed;
         inset: 0;
         pointer-events: none;
         transition:
@@ -94,16 +97,14 @@ import { GameStateService } from '../../services/game-state.service';
           background-color 260ms ease;
       }
 
-      /* Compact translucent status bar in the top-left corner. */
+      /* Compact translucent status bar. */
       .hud-panel {
-        position: absolute;
-        top: 0.8rem;
-        left: 0.8rem;
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 0.3rem 0.55rem;
-        max-width: min(34rem, calc(100% - 11rem));
+        width: max-content;
+        max-width: 100%;
         padding: 0.4rem 0.7rem;
         border: 1px solid rgba(201, 161, 95, 0.42);
         border-radius: 999px;
@@ -190,18 +191,44 @@ import { GameStateService } from '../../services/game-state.service';
 
       @media (max-width: 640px) {
         .hud-panel {
-          top: 0.6rem;
-          left: 0.6rem;
-          max-width: calc(100% - 1.2rem);
-          padding: 0.35rem 0.6rem;
+          width: 100%;
+          max-width: 100%;
+          padding: 0.35rem 0.55rem;
+          border-radius: 14px;
+          gap: 0.25rem 0.45rem;
+          justify-content: center;
+        }
+
+        .hud-stat {
+          gap: 0.25rem;
+        }
+
+        .hud-label {
+          font-size: 0.53rem;
+          letter-spacing: 0.05em;
         }
 
         .hud-value {
-          font-size: 0.8rem;
+          font-size: 0.76rem;
+        }
+
+        .hud-state {
+          font-size: 0.72rem;
+        }
+
+        /* Dividers waste precious horizontal room once the bar wraps. */
+        .hud-divider {
+          display: none;
         }
 
         .hud-meter {
           display: none;
+        }
+
+        .hud-list {
+          justify-content: center;
+          text-align: center;
+          font-size: 0.58rem;
         }
       }
 

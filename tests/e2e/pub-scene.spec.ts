@@ -1,8 +1,48 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function expectNoOverlap(first: Box | null, second: Box | null): void {
+  expect(first).not.toBeNull();
+  expect(second).not.toBeNull();
+
+  if (!first || !second) {
+    return;
+  }
+
+  const overlaps =
+    first.x < second.x + second.width &&
+    second.x < first.x + first.width &&
+    first.y < second.y + second.height &&
+    second.y < first.y + first.height;
+
+  expect(overlaps).toBe(false);
+}
+
+/**
+ * The roster is an opt-in drawer so it never covers the 3D stage by default.
+ * Tests that interact by name open it once, while the walking/greeting flow
+ * keeps working without it.
+ */
+async function openRoster(page: Page): Promise<void> {
+  const toggle = page.getByTestId('pub-roster-toggle');
+
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.click();
+  }
+
+  await expect(page.getByTestId('pub-roster')).toBeVisible();
+}
 
 test.describe('Gránit presszó 3D scene', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
+    await openRoster(page);
   });
 
   test('renders the interior scene and all five characters', async ({ page }) => {
@@ -16,6 +56,22 @@ test.describe('Gránit presszó 3D scene', () => {
     for (const name of ['Csaba', 'Kata', 'Dénes', 'Robi', 'Jani']) {
       await expect(page.getByTestId('pub-roster')).toContainText(name);
     }
+  });
+
+  test('keeps the character roster collapsed until it is requested', async ({ page }) => {
+    const toggle = page.getByTestId('pub-roster-toggle');
+
+    // beforeEach opened it; the toggle closes it again.
+    await toggle.click();
+    await expect(page.getByTestId('pub-roster-panel')).toHaveCount(0);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    await toggle.click();
+    await expect(page.getByTestId('pub-roster-panel')).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    await page.getByTestId('pub-roster-close').click();
+    await expect(page.getByTestId('pub-roster-panel')).toHaveCount(0);
   });
 
   test('initialises the Three.js scene or explains the WebGL fallback', async ({ page }) => {
@@ -105,13 +161,13 @@ test.describe('Gránit presszó 3D scene', () => {
   });
 
   test('resets the view and clears the selected character', async ({ page }) => {
-    await page.getByTestId('pub-character-robi').click();
-    await expect(page.getByTestId('pub-character-detail')).toContainText('Robi');
+    await page.getByTestId('pub-character-csaba').click();
+    await expect(page.getByTestId('pub-character-detail')).toContainText('Csaba');
 
     await page.getByTestId('pub-reset-view').click();
 
     await expect(page.getByTestId('pub-character-detail')).toHaveCount(0);
-    await expect(page.getByTestId('pub-hint')).toBeVisible();
+    await expect(page.getByTestId('pub-roster')).toBeVisible();
   });
 
   test('Kata offers drinks and the HUD tracks the order', async ({ page }) => {
@@ -266,5 +322,49 @@ test.describe('Gránit presszó 3D scene', () => {
     await page.getByTestId('pub-drink-cancel').click();
 
     await expect(page.getByTestId('pub-dialogue')).toHaveCount(0);
+  });
+});
+
+test.describe('mobile layout', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('stacks the HUD, title and controls without overlap or clipping', async ({ page }) => {
+    await page.goto('/');
+
+    const hud = page.getByTestId('hud-panel');
+    const title = page.locator('.pub-title');
+    const controls = page.locator('.pub-controls');
+
+    await expect(hud).toBeVisible();
+    await expect(title).toBeVisible();
+    await expect(controls).toBeVisible();
+
+    // The roster is opt-in: it must not cover the stage on load.
+    await expect(page.getByTestId('pub-roster-panel')).toHaveCount(0);
+
+    expectNoOverlap(await hud.boundingBox(), await title.boundingBox());
+    expectNoOverlap(await title.boundingBox(), await controls.boundingBox());
+    expectNoOverlap(await hud.boundingBox(), await controls.boundingBox());
+
+    // No label is truncated by the layout.
+    for (const selector of [
+      '[data-testid="hud-panel"]',
+      '.pub-title h2',
+      '.pub-location',
+    ]) {
+      const isClipped = await page
+        .locator(selector)
+        .evaluate((element) => element.scrollWidth > element.clientWidth + 1);
+
+      expect(isClipped).toBe(false);
+    }
+
+    for (const button of await page.locator('.pub-control').all()) {
+      const isClipped = await button.evaluate(
+        (element) => element.scrollWidth > element.clientWidth + 1,
+      );
+
+      expect(isClipped).toBe(false);
+    }
   });
 });
