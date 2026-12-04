@@ -7,7 +7,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "fade-and-fortune": {
+    "granit-presszo": {
       "projectType": "application",
       "root": "",
       "sourceRoot": "src",
@@ -61,10 +61,10 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "fade-and-fortune:build:production"
+              "buildTarget": "granit-presszo:build:production"
             },
             "development": {
-              "buildTarget": "fade-and-fortune:build:development"
+              "buildTarget": "granit-presszo:build:development"
             }
           },
           "defaultConfiguration": "development"

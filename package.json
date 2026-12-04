@@ -1,7 +1,7 @@
 {
-  "name": "fade-and-fortune",
+  "name": "granit-presszo",
   "version": "1.0.0",
-  "description": "Landing page for Fade & Fortune barbershop and hair salon",
+  "description": "Interactive Gránit presszó 3D pub scene built with Angular and Three.js",
   "private": true,
   "scripts": {
     "ng": "ng",
