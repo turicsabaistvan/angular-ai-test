@@ -15,6 +15,7 @@ import { SALON } from '../../core/salon-data';
         </a>
 
         <nav class="site-nav" aria-label="Primary">
+          <a href="#presszo">Presszó</a>
           <a href="#services">Services</a>
           <a href="#hours">Hours</a>
           <a href="#contact">Contact</a>
