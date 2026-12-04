@@ -34,10 +34,12 @@ image files are loaded:
   is no manual slider. At the maximum level Csaba collapses, the camera drops
   and rolls, and a "Kijózanodás / Újrakezdés" button resets the state.
 - The scene is lazy-loaded, so Three.js does not affect the initial bundle.
-- Drag the scene to orbit the camera, use the roster or click a character for
-  details, and toggle the automatic camera rotation.
-- The 3D stage fills the viewport; the title, camera controls, character roster,
-  HUD, joystick, dialogues and collapse notice are compact overlays.
+- Drag the scene to orbit the camera, walk up to a character to start their
+  conversation, or open the opt-in `Szereplők` drawer for a compact name list.
+- The 3D stage fills the viewport; the title, camera controls, the collapsible
+  character drawer, HUD, joystick, dialogues and collapse notice are compact
+  overlays. On phones the HUD and title stack in a single column and the
+  camera controls move to the bottom-right with a consistent gap.
 
 ## Structure
 

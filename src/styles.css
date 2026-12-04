@@ -608,8 +608,8 @@ textarea {
 
 @media (max-width: 640px) {
   .pub-stage .pub-hud {
-    left: 0.7rem;
-    bottom: 0.7rem;
+    left: max(0.6rem, env(safe-area-inset-left));
+    bottom: calc(0.6rem + env(safe-area-inset-bottom));
   }
 
   .pub-stage .pub-joystick {

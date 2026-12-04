@@ -41,6 +41,7 @@ import type { PubSceneHandle } from './pub-scene.builder';
         class="pub-stage"
         data-testid="pub-scene"
         [class.has-dialogue]="dialogueCharacter() !== null"
+        [class.roster-open]="rosterOpen()"
         [attr.data-scene-status]="sceneStatus()"
         [attr.data-bar-stools]="barStoolCount"
         [attr.data-tv-angle]="tvAngleDegrees"
@@ -62,17 +63,19 @@ import type { PubSceneHandle } from './pub-scene.builder';
             [attr.aria-label]="'Gránit presszó 3D-s jelenete kívül és belül. Szereplők: ' + rosterNames"
           ></canvas>
 
-          <app-hud />
+          <div class="pub-top">
+            <app-hud />
 
-          <div class="pub-title">
-            <p class="eyebrow">
-              <span class="eyebrow-dot" aria-hidden="true"></span>
-              Gránit presszó · tudás centrum · Retek utca 14
-            </p>
-            <h2 id="pub-scene-title">Nézz be a Gránit presszóba</h2>
-            <p class="pub-location" data-testid="pub-location">
-              {{ isOutside() ? 'Kint vagy: 10 emeletes panelház, buszmegálló' : 'Bent vagy: Gránit presszó' }}
-            </p>
+            <div class="pub-title">
+              <p class="eyebrow">
+                <span class="eyebrow-dot" aria-hidden="true"></span>
+                Gránit presszó · tudás centrum · Retek utca 14
+              </p>
+              <h2 id="pub-scene-title">Nézz be a Gránit presszóba</h2>
+              <p class="pub-location" data-testid="pub-location">
+                {{ isOutside() ? 'Kint vagy: 10 emeletes panelház, buszmegálló' : 'Bent vagy: Gránit presszó' }}
+              </p>
+            </div>
           </div>
 
           @if (sceneStatus() === 'loading' || sceneStatus() === 'idle') {
@@ -132,6 +135,16 @@ import type { PubSceneHandle } from './pub-scene.builder';
               (click)="resetView()"
             >
               Nézet visszaállítása
+            </button>
+            <button
+              type="button"
+              class="pub-control pub-control-roster"
+              data-testid="pub-roster-toggle"
+              aria-controls="pub-roster-panel"
+              [attr.aria-expanded]="rosterOpen()"
+              (click)="toggleRoster()"
+            >
+              {{ rosterOpen() ? 'Szereplők elrejtése' : 'Szereplők' }}
             </button>
           </div>
 
@@ -356,77 +369,87 @@ import type { PubSceneHandle } from './pub-scene.builder';
             }
           }
 
-          <aside class="pub-sidebar" aria-labelledby="pub-roster-title">
-            <h3 id="pub-roster-title">Szereplők</h3>
-          <p class="pub-sidebar-copy">
-            Kattints egy névre vagy a jelenetben az alakjára a részletekhez.
-          </p>
-
-          <ul class="pub-roster" data-testid="pub-roster">
-            @for (character of characters(); track character.id) {
-              <li>
-                <button
-                  type="button"
-                  class="pub-roster-item"
-                  [class.is-active]="selectedCharacter()?.id === character.id"
-                  [attr.data-testid]="'pub-character-' + character.id"
-                  [attr.aria-pressed]="selectedCharacter()?.id === character.id"
-                  (click)="selectCharacter(character.id)"
-                >
-                  <span
-                    class="pub-roster-swatch"
-                    [style.background]="character.palette.outer"
-                    aria-hidden="true"
-                  ></span>
-                  <span class="pub-roster-text">
-                    <span class="pub-roster-name">{{ character.name }}</span>
-                    <span class="pub-roster-role">
-                      {{ character.role }} · {{ character.personality }}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            }
-          </ul>
-
-          @if (selectedCharacter(); as character) {
-            <div
-              class="pub-detail"
-              data-testid="pub-character-detail"
-              role="status"
-              aria-live="polite"
+          @if (rosterOpen()) {
+            <aside
+              id="pub-roster-panel"
+              class="pub-sidebar"
+              data-testid="pub-roster-panel"
+              aria-labelledby="pub-roster-title"
             >
-              <h4>{{ character.name }} · {{ character.role }}</h4>
-              <p>{{ character.description }}</p>
-              <p class="pub-quote">„{{ character.quote }}”</p>
+              <div class="pub-sidebar-head">
+                <h3 id="pub-roster-title">Szereplők</h3>
+                <button
+                  type="button"
+                  class="pub-sidebar-close"
+                  data-testid="pub-roster-close"
+                  aria-label="Szereplők panel bezárása"
+                  (click)="closeRoster()"
+                >
+                  ×
+                </button>
+              </div>
 
-              @if (character.id === 'kata') {
-                <button
-                  type="button"
-                  class="pub-order-button"
-                  data-testid="pub-order-from-kata"
-                  (click)="startKataOrder()"
+              <ul class="pub-roster" data-testid="pub-roster">
+                @for (character of characters(); track character.id) {
+                  <li>
+                    <button
+                      type="button"
+                      class="pub-roster-item"
+                      [class.is-active]="selectedCharacter()?.id === character.id"
+                      [attr.data-testid]="'pub-character-' + character.id"
+                      [attr.aria-pressed]="selectedCharacter()?.id === character.id"
+                      (click)="selectCharacter(character.id)"
+                    >
+                      <span
+                        class="pub-roster-swatch"
+                        [style.background]="character.palette.outer"
+                        aria-hidden="true"
+                      ></span>
+                      <span class="pub-roster-text">
+                        <span class="pub-roster-name">{{ character.name }}</span>
+                        <span class="pub-roster-role">
+                          {{ character.role }} · {{ character.personality }}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                }
+              </ul>
+
+              @if (selectedCharacter(); as character) {
+                <div
+                  class="pub-detail"
+                  data-testid="pub-character-detail"
+                  role="status"
+                  aria-live="polite"
                 >
-                  Ital rendelése Katától
-                </button>
-              } @else if (isGuestCharacter(character.id)) {
-                <button
-                  type="button"
-                  class="pub-order-button"
-                  [attr.data-testid]="'pub-talk-to-' + character.id"
-                  (click)="startGuestDialogue(character.id)"
-                >
-                  Beszélgetés indítása
-                </button>
+                  <h4>{{ character.name }} · {{ character.role }}</h4>
+                  <p>{{ character.description }}</p>
+                  <p class="pub-quote">„{{ character.quote }}”</p>
+
+                  @if (character.id === 'kata') {
+                    <button
+                      type="button"
+                      class="pub-order-button"
+                      data-testid="pub-order-from-kata"
+                      (click)="startKataOrder()"
+                    >
+                      Ital rendelése Katától
+                    </button>
+                  } @else if (isGuestCharacter(character.id)) {
+                    <button
+                      type="button"
+                      class="pub-order-button"
+                      [attr.data-testid]="'pub-talk-to-' + character.id"
+                      (click)="startGuestDialogue(character.id)"
+                    >
+                      Beszélgetés indítása
+                    </button>
+                  }
+                </div>
               }
-            </div>
-          } @else {
-            <p class="pub-hint" data-testid="pub-hint">
-              Válassz egy szereplőt a listából, vagy kattints a jelenetben az
-              alakjára.
-            </p>
+            </aside>
           }
-        </aside>
       </div>
     </section>
   `,
@@ -461,16 +484,40 @@ import type { PubSceneHandle } from './pub-scene.builder';
         touch-action: none;
       }
 
+      /* Top overlay: the HUD and the title. Narrow screens turn this into a
+         normal column so the HUD can wrap freely and the title always sits
+         below it instead of being clipped by the controls. */
+      .pub-top {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 4;
+        pointer-events: none;
+      }
+
+      .pub-top app-hud {
+        position: absolute;
+        top: 0.8rem;
+        left: 0.8rem;
+        width: max-content;
+        /* Keep the status bar on the left half so it can never reach the
+           centered title, while still allowing its contents to wrap. The
+           title's eyebrow is fairly wide, hence the generous 14.5rem reserve. */
+        max-width: min(34rem, calc(50% - 14.5rem));
+      }
+
       .pub-title {
         position: absolute;
         top: 0.8rem;
         left: 50%;
         z-index: 2;
         display: flex;
+        min-width: 0;
+        max-width: calc(100% - 20rem);
         flex-direction: column;
         align-items: center;
         gap: 0.1rem;
-        max-width: calc(100% - 20rem);
         padding: 0.35rem 0.9rem;
         border: 1px solid rgba(201, 161, 95, 0.35);
         border-radius: 999px;
@@ -482,19 +529,29 @@ import type { PubSceneHandle } from './pub-scene.builder';
       }
 
       .pub-title .eyebrow {
+        max-width: 100%;
         margin: 0;
+        overflow: hidden;
         font-size: 0.6rem;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
       .pub-title h2 {
+        max-width: 100%;
+        overflow: hidden;
         font-size: clamp(0.95rem, 1.8vw, 1.25rem);
+        text-overflow: ellipsis;
         white-space: nowrap;
       }
 
       .pub-location {
+        max-width: 100%;
+        overflow: hidden;
         color: var(--muted);
         font-size: 0.58rem;
         letter-spacing: 0.03em;
+        text-overflow: ellipsis;
         white-space: nowrap;
       }
 
@@ -543,16 +600,19 @@ import type { PubSceneHandle } from './pub-scene.builder';
 
       .pub-controls {
         position: absolute;
-        top: 1rem;
-        right: 1rem;
+        top: max(0.75rem, env(safe-area-inset-top));
+        right: max(0.75rem, env(safe-area-inset-right));
         z-index: 4;
         display: flex;
+        width: min(16rem, calc(100% - 1.5rem));
         flex-direction: column;
-        align-items: flex-end;
-        gap: 0.5rem;
+        align-items: stretch;
+        gap: 6px;
+        pointer-events: auto;
       }
 
       .pub-control {
+        min-width: 0;
         padding: 0.55rem 0.95rem;
         border: 1px solid var(--gold);
         border-radius: 999px;
@@ -562,6 +622,9 @@ import type { PubSceneHandle } from './pub-scene.builder';
         font-size: 0.78rem;
         font-weight: 700;
         letter-spacing: 0.03em;
+        line-height: 1.2;
+        text-align: center;
+        white-space: nowrap;
         backdrop-filter: blur(6px);
       }
 
@@ -577,18 +640,34 @@ import type { PubSceneHandle } from './pub-scene.builder';
         box-shadow: 0 0 0 1px rgba(227, 192, 136, 0.25);
       }
 
+      .pub-control-roster {
+        border-style: dashed;
+        border-color: rgba(246, 240, 229, 0.32);
+        color: var(--cream-soft);
+      }
+
+      .pub-control-roster[aria-expanded='true'] {
+        border-style: solid;
+        border-color: var(--gold-bright);
+        color: var(--gold-bright);
+      }
+
+      /* On-demand roster drawer. It starts closed, so the 3D stage is never
+         covered by the character list unless the visitor explicitly asks for
+         it. */
       .pub-sidebar {
         position: absolute;
-        top: 12.4rem;
+        top: 13.5rem;
         right: 0.8rem;
+        bottom: 0.8rem;
         z-index: 3;
         display: flex;
         flex-direction: column;
-        gap: 0.55rem;
+        gap: 6px;
         width: min(15.5rem, calc(100% - 1.6rem));
-        max-height: calc(100% - 13.4rem);
         padding: 0.8rem;
         overflow-y: auto;
+        overscroll-behavior: contain;
         border: 1px solid rgba(201, 161, 95, 0.22);
         border-radius: calc(var(--radius) + 2px);
         background:
@@ -598,19 +677,43 @@ import type { PubSceneHandle } from './pub-scene.builder';
         backdrop-filter: blur(8px);
       }
 
+      .pub-sidebar-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
       .pub-sidebar h3 {
         font-size: 1.05rem;
       }
 
-      .pub-sidebar-copy {
-        color: var(--muted);
-        font-size: 0.72rem;
-        line-height: 1.4;
+      .pub-sidebar-close {
+        display: inline-flex;
+        width: 26px;
+        height: 26px;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(201, 161, 95, 0.4);
+        border-radius: 50%;
+        background: transparent;
+        color: var(--cream);
+        cursor: pointer;
+        font-size: 1rem;
+        line-height: 1;
+      }
+
+      .pub-sidebar-close:hover,
+      .pub-sidebar-close:focus-visible {
+        border-color: var(--gold-bright);
+        color: var(--gold-bright);
       }
 
       .pub-sidebar .pub-roster {
         flex-direction: column;
         flex-wrap: nowrap;
+        gap: 6px;
       }
 
       .pub-sidebar .pub-roster-item {
@@ -652,12 +755,6 @@ import type { PubSceneHandle } from './pub-scene.builder';
         font-style: italic;
       }
 
-      .pub-hint {
-        color: var(--muted);
-        font-size: 0.8rem;
-        line-height: 1.55;
-      }
-
       @keyframes pub-pulse {
         0%,
         100% {
@@ -670,43 +767,107 @@ import type { PubSceneHandle } from './pub-scene.builder';
         }
       }
 
+      /* Narrow screens: the top overlays become one normal column (HUD, then
+         title), so wrapping text can never slide under the camera buttons.
+         The camera/space controls move to the bottom-right corner with a
+         consistent 6px gap. */
       @media (max-width: 980px) {
-        .pub-title {
-          max-width: calc(100% - 12rem);
+        .pub-top {
+          display: flex;
+          flex-direction: column;
+          align-items: stretch;
+          gap: 6px;
+          padding: max(0.5rem, env(safe-area-inset-top)) 0.5rem 0.5rem;
         }
-      }
 
-      @media (max-width: 720px) {
+        .pub-top app-hud {
+          position: static;
+          width: 100%;
+          max-width: 100%;
+        }
+
         .pub-title {
-          top: 3.2rem;
-          max-width: calc(100% - 1.4rem);
+          position: static;
+          width: 100%;
+          max-width: 100%;
+          padding: 0.35rem 0.65rem;
+          border-radius: 14px;
+          transform: none;
         }
 
         .pub-title .eyebrow {
           display: none;
         }
 
+        .pub-title h2 {
+          font-size: clamp(0.9rem, 3.9vw, 1.05rem);
+        }
+
+        .pub-location {
+          font-size: 0.56rem;
+        }
+
+        /* Loading/fallback notices float in the middle of the free stage. */
         .pub-status {
-          top: 5.3rem;
-          max-width: calc(100% - 1.4rem);
+          top: 50%;
+          max-width: calc(100% - 1.2rem);
+          text-align: center;
+          line-height: 1.4;
+          transform: translate(-50%, -50%);
         }
 
-        .pub-sidebar {
-          top: 12.4rem;
-          max-height: calc(100% - 13.4rem);
-          width: min(13rem, calc(100% - 1.4rem));
-        }
-      }
-
-      @media (max-width: 640px) {
         .pub-controls {
-          top: 0.7rem;
-          right: 0.7rem;
+          top: auto;
+          right: max(0.5rem, env(safe-area-inset-right));
+          bottom: calc(0.5rem + env(safe-area-inset-bottom));
+          width: min(13.5rem, calc(100% - 1rem));
+          gap: 6px;
+          transition:
+            opacity 180ms ease,
+            transform 180ms ease;
         }
 
         .pub-control {
-          padding: 0.4rem 0.7rem;
+          padding: 0.45rem 0.65rem;
           font-size: 0.7rem;
+        }
+
+        .has-dialogue .pub-controls,
+        .roster-open .pub-controls {
+          opacity: 0;
+          pointer-events: none;
+          transform: translateY(0.5rem);
+        }
+
+        .pub-sidebar {
+          top: auto;
+          right: max(0.5rem, env(safe-area-inset-right));
+          bottom: calc(0.5rem + env(safe-area-inset-bottom));
+          z-index: 5;
+          width: min(16rem, calc(100% - 1rem));
+          max-height: min(42vh, 21rem);
+          padding: 0.65rem;
+          border-radius: 16px;
+        }
+      }
+
+      @media (max-width: 430px) {
+        .pub-top {
+          padding-inline: 0.4rem;
+        }
+
+        .pub-controls {
+          width: min(12.5rem, calc(100% - 0.8rem));
+        }
+
+        .pub-control {
+          padding: 0.42rem 0.55rem;
+          font-size: 0.66rem;
+        }
+
+        .pub-sidebar {
+          width: min(15rem, calc(100% - 0.8rem));
+          max-height: min(38vh, 20rem);
         }
       }
 
@@ -750,6 +911,8 @@ export class PubSceneComponent {
   protected readonly kataReaction = this.gameState.kataReaction;
   /** Csaba starts on the street in front of the panel house. */
   protected readonly isOutside = signal(true);
+  /** The roster drawer is opt-in; the 3D stage stays unobstructed by default. */
+  protected readonly rosterOpen = signal(false);
   protected readonly isKataDialogue = computed(
     () => this.store.dialogueCharacter()?.id === 'kata',
   );
@@ -854,6 +1017,26 @@ export class PubSceneComponent {
     if (!isSelected && isDialogueRegularId(id)) {
       this.store.openDialogue(id);
       this.handle?.walkToCharacter(id);
+      this.closeRosterIfNarrow();
+    }
+  }
+
+  protected toggleRoster(): void {
+    this.rosterOpen.update((open) => !open);
+  }
+
+  protected closeRoster(): void {
+    this.rosterOpen.set(false);
+  }
+
+  /** On phones the drawer must not stay on top of a freshly opened dialogue. */
+  private closeRosterIfNarrow(): void {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    if (window.matchMedia('(max-width: 980px)').matches) {
+      this.rosterOpen.set(false);
     }
   }
 
@@ -870,6 +1053,7 @@ export class PubSceneComponent {
     this.store.selectCharacter(id);
     this.store.openDialogue(id);
     this.handle?.walkToCharacter(id);
+    this.closeRosterIfNarrow();
   }
 
   protected toggleAutoRotate(): void {
@@ -892,6 +1076,7 @@ export class PubSceneComponent {
     this.store.selectCharacter('kata');
     this.store.openDialogue('kata');
     this.handle?.walkToCharacter('kata');
+    this.closeRosterIfNarrow();
   }
 
   /** Reveals one more sentence of Kata's current story. */
@@ -964,12 +1149,14 @@ export class PubSceneComponent {
       const handle = createPubScene(canvas, {
         onCharacterReached: (id) => {
           this.store.openDialogue(id);
+          this.closeRosterIfNarrow();
         },
         // Walking into Kata's or a guest's interaction radius is enough to
         // start the conversation: the character immediately greets Csaba in
         // the compact bottom dialogue bar, without a separate selection step.
         onCharacterGreeted: (id) => {
           this.store.openDialogue(id);
+          this.closeRosterIfNarrow();
         },
         onAreaChanged: (area) => {
           this.isOutside.set(area === 'street');
