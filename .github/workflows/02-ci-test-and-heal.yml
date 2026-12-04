@@ -1,0 +1,76 @@
+name: 02 - CI Test & Self-Healing Loop
+on:
+  push:
+    branches:
+      - 'feat/**'
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  test-and-heal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run quality gates and tests
+        id: test_step
+        continue-on-error: true
+        run: |
+          if [ -f package.json ]; then
+            npm ci
+            npm run lint
+            npx tsc --noEmit
+            npm test
+          else
+            echo "No package.json yet - skipping test execution"
+          fi
+
+      - name: On Success - Open Pull Request
+        if: steps.test_step.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH="${GITHUB_REF#refs/heads/}"
+          ISSUE_NUM="${BRANCH#feat/issue-}"
+          gh pr list --head "$BRANCH" --json number --jq '.[0].number' | grep -q . || \
+          gh pr create --base main --head "$BRANCH" \
+            --title "feat: automated implementation for #${ISSUE_NUM}" \
+            --body "Automated implementation and tests passed all quality gates. Closes #${ISSUE_NUM}"
+
+      - name: On Failure - Self-Heal with DeepSeek (Max 2 Loops)
+        if: steps.test_step.outcome == 'failure'
+        env:
+          ANTHROPIC_BASE_URL: https://api.deepseek.com/anthropic
+          ANTHROPIC_AUTH_TOKEN: ${{ secrets.DEEPSEEK_API_KEY }}
+          ANTHROPIC_MODEL: deepseek-chat
+          ANTHROPIC_SMALL_FAST_MODEL: deepseek-chat
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH="${GITHUB_REF#refs/heads/}"
+          ATTEMPTS=$(git log --grep="fix(ai): attempt" --oneline | wc -l)
+          if [ "$ATTEMPTS" -ge 2 ]; then
+            gh issue create --title "CI Failed after 2 AI fix attempts on $BRANCH" \
+              --body "Manual intervention required on branch \`$BRANCH\`." \
+              --label "needs-human"
+            exit 1
+          fi
+
+          NEXT_ATTEMPT=$((ATTEMPTS + 1))
+          npm install -g @anthropic-ai/claude-code
+          claude -p "The CI test suite failed on branch $BRANCH. Inspect the codebase, run tests to reproduce the error, and fix the issue." \
+            --allowedTools "Bash,Edit,Write,Read,Glob,Grep"
+
+          git config user.name "ai-dev-bot"
+          git config user.email "ai-bot@turicsaba.hu"
+          git add .
+          git commit -m "fix(ai): attempt ${NEXT_ATTEMPT}"
+          git push origin "$BRANCH"

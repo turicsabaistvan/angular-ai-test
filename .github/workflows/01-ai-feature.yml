@@ -1,0 +1,48 @@
+name: 01 - AI Feature Implementation
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  implement:
+    if: github.event.label.name == 'ai-dev'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies & Claude Code
+        run: |
+          if [ -f package.json ]; then npm ci; fi
+          npm install -g @anthropic-ai/claude-code
+
+      - name: Create feature branch
+        run: |
+          git config user.name "ai-dev-bot"
+          git config user.email "ai-bot@turicsaba.hu"
+          git checkout -b "feat/issue-${{ github.event.issue.number }}"
+
+      - name: Run Claude Code with DeepSeek
+        env:
+          ANTHROPIC_BASE_URL: https://api.deepseek.com/anthropic
+          ANTHROPIC_AUTH_TOKEN: ${{ secrets.DEEPSEEK_API_KEY }}
+          ANTHROPIC_MODEL: deepseek-chat
+          ANTHROPIC_SMALL_FAST_MODEL: deepseek-chat
+        run: |
+          claude -p "Implement GitHub Issue #${{ github.event.issue.number }}: ${{ github.event.issue.title }}. Details: ${{ github.event.issue.body }}. Write code and tests, then ensure tests pass." \
+            --allowedTools "Bash,Edit,Write,Read,Glob,Grep"
+
+      - name: Commit and push branch
+        run: |
+          git add .
+          git commit -m "feat: implement issue #${{ github.event.issue.number }}" || exit 0
+          git push -u origin "feat/issue-${{ github.event.issue.number }}"

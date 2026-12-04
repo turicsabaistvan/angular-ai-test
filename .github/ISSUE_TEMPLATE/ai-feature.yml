@@ -1,0 +1,18 @@
+name: AI Feature Request
+description: Trigger automated Claude Code implementation and test loop
+labels: ["ai-dev"]
+body:
+  - type: textarea
+    id: requirements
+    attributes:
+      label: Feature Requirements
+      description: Describe the UI component, backend logic, and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria & Tests
+      description: List key scenarios to cover in unit/E2E tests.
+    validations:
+      required: true
