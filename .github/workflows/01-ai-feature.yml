@@ -2,7 +2,7 @@ name: 01 - AI Feature Implementation & Pages Deploy
 
 on:
   issues:
-    types: [opened, labeled]
+    types: [labeled]
   workflow_dispatch:
     inputs:
       issue_number:
