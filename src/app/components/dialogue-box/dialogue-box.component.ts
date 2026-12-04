@@ -151,20 +151,22 @@ import { DialogueService } from '../../services/dialogue.service';
 
       .dialogue-choices {
         display: flex;
-        flex-direction: column;
-        gap: 0.4rem;
-        margin-top: 0.6rem;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+        margin-top: 0.45rem;
       }
 
       .dialogue-choice {
-        padding: 0.5rem 0.65rem;
+        flex: 1 1 12rem;
+        min-width: 0;
+        padding: 0.4rem 0.55rem;
         border: 1px solid rgba(201, 161, 95, 0.4);
-        border-radius: 10px;
+        border-radius: 9px;
         background: rgba(201, 161, 95, 0.08);
         color: var(--cream);
         cursor: pointer;
-        font-size: 0.78rem;
-        line-height: 1.4;
+        font-size: 0.74rem;
+        line-height: 1.35;
         text-align: left;
         transition:
           border-color 150ms ease,
@@ -180,18 +182,18 @@ import { DialogueService } from '../../services/dialogue.service';
       }
 
       .dialogue-reaction {
-        margin-top: 0.6rem;
+        margin-top: 0.45rem;
         color: var(--gold-bright);
-        font-size: 0.85rem;
+        font-size: 0.8rem;
         font-style: italic;
-        line-height: 1.5;
+        line-height: 1.4;
       }
 
       .dialogue-actions {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.4rem;
-        margin-top: 0.65rem;
+        gap: 0.35rem;
+        margin-top: 0.5rem;
       }
 
       .dialogue-restart {

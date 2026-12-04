@@ -2,8 +2,9 @@ import { Component, computed, inject } from '@angular/core';
 import { GameStateService } from '../../services/game-state.service';
 
 /**
- * On-canvas status panel: consumed drinks, drunkenness level and the blurred
- * "drunk vision" overlay that sits on top of the Three.js canvas.
+ * Compact on-canvas status bar: consumed drinks, drunkenness level and the
+ * blurred "drunk vision" overlay that sits on top of the Three.js canvas.
+ * Everything is anchored to the top-left corner so the pub stays visible.
  */
 @Component({
   selector: 'app-hud',
@@ -19,32 +20,23 @@ import { GameStateService } from '../../services/game-state.service';
       ></div>
 
       <div class="hud-panel" data-testid="hud-panel">
-        <div class="hud-row">
-          <span class="hud-label">Elfogyasztott italok</span>
+        <span class="hud-stat">
+          <span class="hud-label">Italok</span>
           <span class="hud-value" data-testid="hud-drinks-count">
             {{ drinksCount() }} db
           </span>
-        </div>
+        </span>
 
-        @if (drinkSummary().length > 0) {
-          <ul class="hud-list" data-testid="hud-drinks-list">
-            @for (entry of drinkSummary(); track entry.id) {
-              <li>
-                <span>{{ entry.name }}</span>
-                <span class="hud-list-count">×{{ entry.count }}</span>
-              </li>
-            }
-          </ul>
-        }
+        <span class="hud-divider" aria-hidden="true"></span>
 
-        <div class="hud-row">
+        <span class="hud-stat">
           <span class="hud-label">Részegség</span>
           <span class="hud-value" data-testid="hud-drunkenness">
             {{ drunkennessPercent() }}%
           </span>
-        </div>
+        </span>
 
-        <div
+        <span
           class="hud-meter"
           role="meter"
           aria-label="Részegségi szint"
@@ -53,15 +45,22 @@ import { GameStateService } from '../../services/game-state.service';
           [attr.aria-valuenow]="drunkennessPercent()"
         >
           <span class="hud-meter-fill" [style.width.%]="drunkennessPercent()"></span>
-        </div>
+        </span>
 
-        <p class="hud-state" data-testid="hud-drunkenness-label">
+        <span class="hud-state" data-testid="hud-drunkenness-label">
           {{ drunkennessLabel() }}
-        </p>
+        </span>
 
-        <p class="hud-note" data-testid="hud-drunkenness-source">
-          Csak a Katától rendelt italok növelik.
-        </p>
+        @if (drinkSummary().length > 0) {
+          <ul class="hud-list" data-testid="hud-drinks-list">
+            @for (entry of drinkSummary(); track entry.id) {
+              <li>
+                {{ entry.name }}
+                <span class="hud-list-count">×{{ entry.count }}</span>
+              </li>
+            }
+          </ul>
+        }
       </div>
     </div>
   `,
@@ -86,69 +85,60 @@ import { GameStateService } from '../../services/game-state.service';
           background-color 260ms ease;
       }
 
+      /* Compact translucent status bar in the top-left corner. */
       .hud-panel {
         position: absolute;
-        bottom: 9.7rem;
-        left: 1rem;
-        width: min(15rem, calc(100% - 2rem));
-        padding: 0.75rem 0.85rem;
+        top: 0.8rem;
+        left: 0.8rem;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.3rem 0.55rem;
+        max-width: min(24rem, calc(100% - 11rem));
+        padding: 0.4rem 0.7rem;
         border: 1px solid rgba(201, 161, 95, 0.42);
-        border-radius: 14px;
-        background:
-          linear-gradient(180deg, rgba(201, 161, 95, 0.12), transparent 60%),
-          rgba(20, 17, 14, 0.88);
-        box-shadow: 0 12px 26px rgba(0, 0, 0, 0.38);
-        backdrop-filter: blur(6px);
+        border-radius: 999px;
+        background: rgba(20, 17, 14, 0.72);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+        backdrop-filter: blur(8px);
       }
 
-      .hud-row {
-        display: flex;
+      .hud-stat {
+        display: inline-flex;
         align-items: baseline;
-        justify-content: space-between;
-        gap: 0.6rem;
+        gap: 0.3rem;
+        white-space: nowrap;
       }
 
       .hud-label {
         color: var(--muted);
-        font-size: 0.66rem;
+        font-size: 0.58rem;
         font-weight: 700;
-        letter-spacing: 0.09em;
+        letter-spacing: 0.08em;
         text-transform: uppercase;
       }
 
       .hud-value {
         color: var(--gold-bright);
         font-family: var(--font-display);
-        font-size: 1.05rem;
+        font-size: 0.88rem;
         font-variant-numeric: tabular-nums;
       }
 
-      .hud-list {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.25rem 0.6rem;
-        margin: 0.45rem 0;
-        color: var(--cream-soft);
-        font-size: 0.72rem;
-      }
-
-      .hud-list li {
-        display: inline-flex;
-        gap: 0.2rem;
-        align-items: baseline;
-      }
-
-      .hud-list-count {
-        color: var(--gold);
-        font-variant-numeric: tabular-nums;
+      .hud-divider {
+        width: 1px;
+        height: 1.05rem;
+        background: rgba(201, 161, 95, 0.3);
       }
 
       .hud-meter {
-        height: 6px;
-        margin: 0.45rem 0 0.35rem;
+        display: block;
+        flex: 1 1 3.5rem;
+        min-width: 2.5rem;
+        height: 4px;
         overflow: hidden;
         border-radius: 999px;
-        background: rgba(246, 240, 229, 0.14);
+        background: rgba(246, 240, 229, 0.16);
       }
 
       .hud-meter-fill {
@@ -162,27 +152,47 @@ import { GameStateService } from '../../services/game-state.service';
       .hud-state {
         color: var(--gold-bright);
         font-family: var(--font-display);
-        font-size: 0.98rem;
+        font-size: 0.8rem;
         letter-spacing: 0.02em;
+        white-space: nowrap;
       }
 
-      .hud-note {
-        margin-top: 0.15rem;
-        color: var(--muted);
-        font-size: 0.64rem;
-        line-height: 1.4;
+      /* Tiny chips, only shown once at least one drink was ordered. */
+      .hud-list {
+        display: flex;
+        flex-basis: 100%;
+        flex-wrap: wrap;
+        gap: 0.2rem 0.45rem;
+        color: var(--cream-soft);
+        font-size: 0.62rem;
+        line-height: 1.3;
+      }
+
+      .hud-list li {
+        display: inline-flex;
+        gap: 0.15rem;
+        align-items: baseline;
+      }
+
+      .hud-list-count {
+        color: var(--gold);
+        font-variant-numeric: tabular-nums;
       }
 
       @media (max-width: 640px) {
         .hud-panel {
-          bottom: 8.4rem;
-          left: 0.7rem;
-          width: min(11.5rem, calc(100% - 1.4rem));
-          padding: 0.6rem 0.7rem;
+          top: 0.6rem;
+          left: 0.6rem;
+          max-width: calc(100% - 1.2rem);
+          padding: 0.35rem 0.6rem;
         }
 
         .hud-value {
-          font-size: 0.95rem;
+          font-size: 0.8rem;
+        }
+
+        .hud-meter {
+          display: none;
         }
       }
 

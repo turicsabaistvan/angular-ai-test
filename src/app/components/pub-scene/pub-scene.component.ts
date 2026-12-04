@@ -60,6 +60,7 @@ import type { PubSceneHandle } from './pub-scene.builder';
         <div
           class="pub-stage"
           data-testid="pub-scene"
+          [class.has-dialogue]="dialogueCharacter() !== null"
           [attr.data-scene-status]="sceneStatus()"
           [attr.data-bar-stools]="barStoolCount"
           [attr.data-tv-angle]="tvAngleDegrees"
@@ -141,8 +142,7 @@ import type { PubSceneHandle } from './pub-scene.builder';
             <div
               class="pub-collapse"
               data-testid="pub-collapse"
-              role="alertdialog"
-              aria-modal="true"
+              role="alert"
               aria-labelledby="pub-collapse-title"
               aria-describedby="pub-collapse-copy"
             >
@@ -358,17 +358,18 @@ import type { PubSceneHandle } from './pub-scene.builder';
 
       .pub-layout {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 320px;
+        grid-template-columns: minmax(0, 1fr);
         align-items: stretch;
         gap: 1.2rem;
       }
 
       .pub-stage {
         position: relative;
-        height: clamp(360px, 46vw, 620px);
+        width: 100vw;
+        margin-inline: calc(50% - 50vw);
+        height: clamp(480px, 78vh, 820px);
         overflow: hidden;
-        border: 1px solid rgba(201, 161, 95, 0.38);
-        border-radius: calc(var(--radius) + 6px);
+        border-block: 1px solid rgba(201, 161, 95, 0.38);
         background: #241812;
         box-shadow: var(--shadow);
         touch-action: none;
@@ -385,17 +386,19 @@ import type { PubSceneHandle } from './pub-scene.builder';
 
       .pub-status {
         position: absolute;
-        top: 1rem;
-        left: 1rem;
+        top: 0.8rem;
+        left: 50%;
+        transform: translateX(-50%);
         display: inline-flex;
         align-items: center;
         gap: 0.55rem;
-        padding: 0.5rem 0.9rem;
+        max-width: min(26rem, calc(100% - 2rem));
+        padding: 0.4rem 0.85rem;
         border: 1px solid rgba(201, 161, 95, 0.4);
         border-radius: 999px;
         background: rgba(20, 17, 14, 0.86);
         color: var(--cream);
-        font-size: 0.8rem;
+        font-size: 0.75rem;
       }
 
       .pub-status-dot {
@@ -463,64 +466,6 @@ import type { PubSceneHandle } from './pub-scene.builder';
         font-size: 0.82rem;
       }
 
-      .pub-roster {
-        display: flex;
-        flex-direction: column;
-        gap: 0.45rem;
-      }
-
-      .pub-roster-item {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        width: 100%;
-        padding: 0.6rem 0.7rem;
-        border: 1px solid rgba(201, 161, 95, 0.16);
-        border-radius: 12px;
-        background: rgba(13, 11, 9, 0.42);
-        color: var(--cream);
-        cursor: pointer;
-        text-align: left;
-        transition:
-          border-color 150ms ease,
-          background-color 150ms ease,
-          transform 150ms ease;
-      }
-
-      .pub-roster-item:hover,
-      .pub-roster-item.is-active {
-        border-color: var(--gold);
-        background: rgba(201, 161, 95, 0.12);
-        transform: translateX(3px);
-      }
-
-      .pub-roster-swatch {
-        flex: none;
-        width: 26px;
-        height: 26px;
-        border: 2px solid var(--ink-deep);
-        border-radius: 50%;
-        box-shadow: 0 0 0 1px rgba(246, 240, 229, 0.4);
-      }
-
-      .pub-roster-text {
-        display: flex;
-        flex-direction: column;
-        line-height: 1.3;
-      }
-
-      .pub-roster-name {
-        font-family: var(--font-display);
-        font-size: 1.02rem;
-      }
-
-      .pub-roster-role {
-        color: var(--muted);
-        font-size: 0.7rem;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-      }
-
       .pub-detail {
         padding: 0.95rem;
         border: 1px solid rgba(201, 161, 95, 0.32);
@@ -581,10 +526,16 @@ import type { PubSceneHandle } from './pub-scene.builder';
           right: 0.7rem;
         }
 
+        .pub-control {
+          padding: 0.4rem 0.7rem;
+          font-size: 0.7rem;
+        }
+
         .pub-status {
-          top: 0.7rem;
+          top: 3.4rem;
           left: 0.7rem;
-          max-width: 55%;
+          transform: none;
+          max-width: calc(100% - 1.4rem);
         }
       }
 
