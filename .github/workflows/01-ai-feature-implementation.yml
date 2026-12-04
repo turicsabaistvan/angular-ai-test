@@ -1,4 +1,4 @@
-name: 01 - AI Feature Implementation & Pages Deploy
+name: 01 - AI Feature Implementation
 
 on:
   issues:
@@ -18,8 +18,6 @@ permissions:
   contents: write
   issues: write
   pull-requests: write
-  pages: write
-  id-token: write
 
 jobs:
   implement-issue:
@@ -93,45 +91,3 @@ jobs:
               --title "feat: implement issue #${ISSUE_NUMBER}" \
               --body "Automated implementation for #${ISSUE_NUMBER}."$'\n\n'"Closes #${ISSUE_NUMBER}"
           fi
-
-      - name: Build static site for GitHub Pages
-        id: build_pages
-        if: steps.ai_impl.outcome == 'success'
-        env:
-          GITHUB_PAGES: "true"
-        run: |
-          set -e
-          npm run build
-
-          if [ ! -f "out/index.html" ]; then
-            mkdir -p out
-            BROWSER_DIR=$(find dist -maxdepth 3 -name "index.html" -path "*/browser/*" -exec dirname {} \; | head -n 1)
-            if [ -n "$BROWSER_DIR" ]; then
-              cp -r "$BROWSER_DIR"/* out/
-            elif [ -d "dist" ]; then
-              cp -r dist/* out/
-            fi
-          fi
-
-          if [ -f "out/index.html" ]; then
-            echo "has_out=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ERROR: out/index.html not found after build."
-            exit 1
-          fi
-
-      - name: Configure GitHub Pages
-        if: steps.build_pages.outputs.has_out == 'true'
-        uses: actions/configure-pages@v5
-
-      - name: Upload site artifact to GitHub Pages
-        if: steps.build_pages.outputs.has_out == 'true'
-        id: upload_pages_artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./out
-
-      - name: Deploy site to GitHub Pages
-        if: steps.build_pages.outputs.has_out == 'true' && steps.upload_pages_artifact.outcome == 'success'
-        id: deployment
-        uses: actions/deploy-pages@v4
