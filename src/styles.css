@@ -31,6 +31,7 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
+  overflow-x: clip;
   background:
     radial-gradient(circle at 12% 4%, rgba(201, 161, 95, 0.12), transparent 32rem),
     radial-gradient(circle at 88% 14%, rgba(201, 161, 95, 0.07), transparent 28rem),
@@ -1059,6 +1060,17 @@ textarea {
   align-items: flex-start;
   gap: 0.65rem;
   pointer-events: none;
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+
+/* While a dialogue bar is open the joystick steps aside so the bottom sheet
+   never covers either control. */
+.pub-stage.has-dialogue .pub-hud {
+  opacity: 0;
+  transform: translateY(0.5rem);
+  pointer-events: none;
 }
 
 .pub-stage .pub-joystick {
@@ -1106,36 +1118,43 @@ textarea {
   transition: none;
 }
 
-/* Collapse overlay: shown only when the drinks push Csaba to the floor. */
+/* Collapse notice: a small floating card instead of a full-screen scrim so
+   the 3D pub remains visible even when Csaba is on the floor. */
 .pub-stage .pub-collapse {
   position: absolute;
-  inset: 0;
+  top: 50%;
+  left: 50%;
   z-index: 6;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.7rem;
-  padding: 1.5rem;
+  gap: 0.45rem;
+  width: min(26rem, calc(100% - 2rem));
+  padding: 0.9rem 1.1rem;
+  border: 1px solid rgba(255, 180, 162, 0.5);
+  border-radius: 16px;
   background:
-    radial-gradient(circle at 50% 45%, rgba(70, 24, 12, 0.55), transparent 60%),
-    rgba(13, 11, 9, 0.78);
+    linear-gradient(180deg, rgba(70, 24, 12, 0.55), transparent 70%),
+    rgba(20, 17, 14, 0.9);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
   text-align: center;
-  backdrop-filter: blur(3px);
+  transform: translate(-50%, -50%);
+  backdrop-filter: blur(8px);
 }
 
 .pub-stage .pub-collapse-title {
   color: var(--danger);
   font-family: var(--font-display);
-  font-size: clamp(1.5rem, 3vw, 2.2rem);
+  font-size: clamp(1.15rem, 2.4vw, 1.5rem);
   letter-spacing: 0.01em;
 }
 
 .pub-stage .pub-collapse-copy {
   max-width: 26rem;
   color: var(--cream-soft);
-  font-size: 0.9rem;
-  line-height: 1.55;
+  font-size: 0.8rem;
+  line-height: 1.45;
 }
 
 .pub-stage .pub-collapse-button {
@@ -1160,19 +1179,25 @@ textarea {
   background: var(--cream);
 }
 
+/* Compact bottom sheet: a narrow bar pinned to the bottom edge leaves the
+   majority of the 3D scene visible above it. */
 .pub-stage .pub-dialogue {
   position: absolute;
-  right: 1rem;
-  bottom: 1rem;
-  width: min(320px, calc(100% - 128px));
-  padding: 0.85rem 0.95rem;
-  border: 1px solid rgba(201, 161, 95, 0.65);
-  border-radius: 14px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  width: auto;
+  max-height: min(40%, 18rem);
+  overflow-y: auto;
+  padding: 0.6rem clamp(0.8rem, 2.2vw, 1.4rem)
+    calc(0.6rem + env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(201, 161, 95, 0.6);
   background:
-    linear-gradient(180deg, rgba(201, 161, 95, 0.14), transparent 55%),
+    linear-gradient(180deg, rgba(201, 161, 95, 0.1), transparent 50%),
     rgba(20, 17, 14, 0.92);
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(8px);
+  box-shadow: 0 -14px 30px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(10px);
 }
 
 .pub-stage .pub-dialogue-head {
@@ -1207,11 +1232,11 @@ textarea {
 }
 
 .pub-stage .pub-dialogue-quote {
-  margin-top: 0.35rem;
+  margin-top: 0.2rem;
   color: var(--cream-soft);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-style: italic;
-  line-height: 1.5;
+  line-height: 1.4;
 }
 
 .pub-stage .pub-dialogue-role {
@@ -1222,27 +1247,24 @@ textarea {
   text-transform: uppercase;
 }
 
-/* Kata's drink menu */
-.pub-stage .pub-dialogue {
-  max-height: calc(100% - 2rem);
-  overflow-y: auto;
-}
-
+/* Kata's drink menu: a single compact row of chip-like buttons. */
 .pub-stage .pub-drink-options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.4rem;
-  margin-top: 0.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
 }
 
 .pub-stage .pub-drink-option {
   display: flex;
+  flex: 1 1 9rem;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.1rem;
-  padding: 0.5rem 0.6rem;
+  gap: 0.05rem;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
   border: 1px solid rgba(201, 161, 95, 0.4);
-  border-radius: 10px;
+  border-radius: 9px;
   background: rgba(201, 161, 95, 0.08);
   color: var(--cream);
   cursor: pointer;
@@ -1263,24 +1285,27 @@ textarea {
 .pub-stage .pub-drink-name {
   color: var(--gold-bright);
   font-family: var(--font-display);
-  font-size: 0.95rem;
+  font-size: 0.82rem;
 }
 
 .pub-stage .pub-drink-description {
+  overflow: hidden;
   color: var(--muted);
-  font-size: 0.64rem;
-  line-height: 1.35;
+  font-size: 0.6rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pub-stage .pub-drink-cancel {
-  grid-column: 1 / -1;
+  flex: 0 1 7.5rem;
   border-style: dashed;
   border-color: rgba(246, 240, 229, 0.24);
   background: transparent;
 }
 
 .pub-stage .pub-kata-reaction {
-  margin-top: 0.55rem;
+  margin-top: 0.4rem;
   color: var(--gold-bright) !important;
 }
 
@@ -1307,6 +1332,67 @@ textarea {
   color: var(--ink-deep);
 }
 
+/* Character roster: a compact wrapping row below the 3D stage. */
+.pub-roster {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.pub-roster-item {
+  display: flex;
+  flex: 1 1 11rem;
+  align-items: center;
+  gap: 0.75rem;
+  width: auto;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid rgba(201, 161, 95, 0.16);
+  border-radius: 12px;
+  background: rgba(13, 11, 9, 0.42);
+  color: var(--cream);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    transform 150ms ease;
+}
+
+.pub-roster-item:hover,
+.pub-roster-item.is-active {
+  border-color: var(--gold);
+  background: rgba(201, 161, 95, 0.12);
+  transform: translateY(-1px);
+}
+
+.pub-roster-swatch {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--ink-deep);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(246, 240, 229, 0.4);
+}
+
+.pub-roster-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+
+.pub-roster-name {
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+}
+
+.pub-roster-role {
+  color: var(--muted);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
 @media (max-width: 640px) {
   .pub-stage .pub-hud {
     left: 0.7rem;
@@ -1319,8 +1405,14 @@ textarea {
   }
 
   .pub-stage .pub-dialogue {
-    right: 0.7rem;
-    bottom: 0.7rem;
-    width: min(260px, calc(100% - 108px));
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 52%;
+    padding-inline: 0.7rem;
+  }
+
+  .pub-stage .pub-drink-option {
+    flex-basis: 7.5rem;
   }
 }

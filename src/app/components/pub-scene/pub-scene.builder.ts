@@ -838,10 +838,12 @@ function buildCharacter(
       map: createNameLabelTexture(character.name),
       transparent: true,
       depthWrite: false,
+      opacity: 0.78,
     }),
   );
-  label.scale.set(0.92, 0.28, 1);
-  label.position.set(character.position.x, height + 0.3, character.position.z);
+  // Small and discreet so the labels never hide the characters or furniture.
+  label.scale.set(0.6, 0.183, 1);
+  label.position.set(character.position.x, height + 0.22, character.position.z);
   scene.add(label);
 
   const ring = new THREE.Mesh(
