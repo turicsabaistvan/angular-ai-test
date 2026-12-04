@@ -19,6 +19,10 @@ import {
   type WalkOptions,
 } from '../../core/pub-scene-movement';
 import {
+  createProximityGreeter,
+  type GreeterId,
+} from '../../core/pub-scene-proximity';
+import {
   createAwningTexture,
   createChalkboardTexture,
   createCharacterTexture,
@@ -61,6 +65,13 @@ interface MeshOptions {
 export interface PubSceneCallbacks {
   /** Fired once Csaba has walked close enough to the tapped character. */
   readonly onCharacterReached?: (id: CharacterId) => void;
+  /**
+   * Fired the moment Csaba enters a greeter's interaction radius (Kata,
+   * Dénes, Jani or Robi), even without tapping them first. It fires only on
+   * entry, so standing next to the character does not repeat the greeting
+   * every frame; Csaba has to step away and return for a new one.
+   */
+  readonly onCharacterGreeted?: (id: GreeterId) => void;
 }
 
 export interface PubSceneHandle {
@@ -1114,6 +1125,11 @@ export function createPubScene(
     z: csabaCharacter?.position.z ?? 0,
   };
   const csabaRig = rigs.find((rig) => rig.id === 'csaba');
+  const greeterPositions = PUB_CHARACTERS.map((character) => ({
+    id: character.id,
+    position: character.position,
+  }));
+  const proximityGreeter = createProximityGreeter();
 
   let autoRotate = true;
   let drunkenness = 0;
@@ -1318,6 +1334,23 @@ export function createPubScene(
       collapseProgress += (collapseTarget - collapseProgress) * 0.12;
 
       updateMovement(dt, seconds);
+
+      // Walking up to a character is the interaction: no separate selection
+      // or "start conversation" step is needed. The detector only reports a
+      // fresh entry, so the greeting is not re-opened every single frame.
+      const greeted = proximityGreeter.update(greeterPositions, playerPosition);
+
+      if (greeted) {
+        // The proximity trigger already opened the conversation while
+        // walking over; do not open it a second time when the walk target is
+        // reached a moment later.
+        if (pendingDialogue === greeted) {
+          pendingDialogue = null;
+        }
+
+        callbacks.onCharacterGreeted?.(greeted);
+      }
+
       updateCamera(seconds);
       tv.update(seconds);
 

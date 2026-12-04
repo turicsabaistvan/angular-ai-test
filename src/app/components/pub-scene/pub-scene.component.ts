@@ -747,6 +747,12 @@ export class PubSceneComponent {
         onCharacterReached: (id) => {
           this.store.openDialogue(id);
         },
+        // Walking into Kata's or a guest's interaction radius is enough to
+        // start the conversation: the character immediately greets Csaba in
+        // the compact bottom dialogue bar, without a separate selection step.
+        onCharacterGreeted: (id) => {
+          this.store.openDialogue(id);
+        },
       });
       this.handle = handle;
       handle.setAutoRotate(this.store.autoRotate());
