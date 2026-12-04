@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   BLUR_ONSET,
+  COLLAPSE_THRESHOLD,
   DRINK_MENU,
   MAX_BLUR_PX,
   createGameState,
   getBlurPx,
   getDrunkennessLabel,
+  getIsCollapsed,
   type DrinkId,
 } from '../../src/app/core/game-state';
 
@@ -20,6 +22,7 @@ describe('createGameState', () => {
     expect(state.drunkennessLabel()).toBe('Józan');
     expect(state.blurPx()).toBe(0);
     expect(state.isBlurred()).toBe(false);
+    expect(state.isCollapsed()).toBe(false);
     expect(state.kataReaction()).toBeNull();
     expect(state.drinkSummary()).toEqual([]);
   });
@@ -85,20 +88,37 @@ describe('createGameState', () => {
     expect(state.drunkenness()).toBe(0);
   });
 
-  it('clamps and rejects invalid manual drunkenness values', () => {
+  it('raises drunkenness only through the drinks ordered from Kata', () => {
     const state = createGameState();
 
-    state.setDrunkenness(0.5);
-    expect(state.drunkenness()).toBe(0.5);
+    state.orderDrink('sor');
+    expect(state.drunkenness()).toBeCloseTo(0.14);
 
-    state.setDrunkenness(-1);
+    // Soda water is the sober option and must leave the level untouched.
+    state.orderDrink('szodaviz');
+    expect(state.drunkenness()).toBeCloseTo(0.14);
+
+    state.orderDrink('fraccs');
+    expect(state.drunkenness()).toBeCloseTo(0.25);
+
+    state.reset();
     expect(state.drunkenness()).toBe(0);
+  });
 
-    state.setDrunkenness(4);
-    expect(state.drunkenness()).toBe(1);
+  it('collapses only once the drink-driven level reaches the threshold', () => {
+    const state = createGameState();
 
-    state.setDrunkenness(Number.NaN);
-    expect(state.drunkenness()).toBe(1);
+    for (let index = 0; index < 4; index += 1) {
+      state.orderDrink('palinka');
+    }
+
+    expect(state.drunkenness()).toBeLessThan(COLLAPSE_THRESHOLD);
+    expect(state.isCollapsed()).toBe(false);
+
+    state.orderDrink('palinka');
+
+    expect(state.drunkenness()).toBe(COLLAPSE_THRESHOLD);
+    expect(state.isCollapsed()).toBe(true);
   });
 
   it('clears the Kata reaction and resets all state', () => {
@@ -116,6 +136,16 @@ describe('createGameState', () => {
     expect(state.drinksCount()).toBe(0);
     expect(state.drunkenness()).toBe(0);
     expect(state.drunkennessLabel()).toBe('Józan');
+    expect(state.isCollapsed()).toBe(false);
+  });
+});
+
+describe('getIsCollapsed', () => {
+  it('only reports a collapse at the maximum level', () => {
+    expect(getIsCollapsed(0)).toBe(false);
+    expect(getIsCollapsed(0.99)).toBe(false);
+    expect(getIsCollapsed(COLLAPSE_THRESHOLD)).toBe(true);
+    expect(getIsCollapsed(2)).toBe(true);
   });
 });
 

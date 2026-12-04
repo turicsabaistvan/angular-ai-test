@@ -3,7 +3,6 @@ import {
   PUB_CHARACTERS,
   PUB_LOCATION,
   PUB_SCENE_LAYOUT,
-  characterAssetPath,
   characterNames,
   getCharacterById,
   isInsideRoom,
@@ -80,8 +79,11 @@ describe('PUB_CHARACTERS', () => {
     expect(getCharacterById(PUB_CHARACTERS, 'nobody')).toBeUndefined();
   });
 
-  it('builds the conventional PNG asset path', () => {
-    expect(characterAssetPath('denes')).toBe('assets/characters/denes.png');
+  it('builds every character from scene data, not external image paths', () => {
+    for (const character of PUB_CHARACTERS) {
+      expect(character.palette.outer).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(character.look.height).toBeGreaterThan(1);
+    }
   });
 });
 
@@ -104,6 +106,37 @@ describe('PUB_SCENE_LAYOUT', () => {
       expect(table.radius).toBeGreaterThan(0.5);
       expect(table.stools).toBeGreaterThanOrEqual(4);
     }
+  });
+
+  it('places four bar stools on the left-hand side of the room', () => {
+    expect(PUB_SCENE_LAYOUT.barStools).toHaveLength(4);
+
+    for (const stool of PUB_SCENE_LAYOUT.barStools) {
+      expect(stool.x).toBeLessThan(0);
+      expect(isInsideRoom(PUB_SCENE_LAYOUT, stool)).toBe(true);
+    }
+
+    const positions = new Set(
+      PUB_SCENE_LAYOUT.barStools.map((stool) => `${stool.x}:${stool.z}`),
+    );
+
+    expect(positions.size).toBe(PUB_SCENE_LAYOUT.barStools.length);
+  });
+
+  it('mounts the TV in the top-right corner at a 45° angle to the walls', () => {
+    const { tv, room } = PUB_SCENE_LAYOUT;
+
+    expect(tv.x).toBeGreaterThan(0);
+    expect(tv.z).toBeGreaterThan(0);
+    expect(tv.y).toBeGreaterThan(room.wainscotHeight);
+    expect(tv.y + tv.height / 2).toBeLessThan(room.height);
+    expect(tv.width).toBeGreaterThan(1);
+
+    // The screen normal is a quarter turn away from both wall normals, i.e.
+    // the set is mounted at exactly 45° across the corner.
+    const angleToBackWall = Math.abs(Math.abs(tv.rotationY) - Math.PI);
+
+    expect(angleToBackWall).toBeCloseTo(Math.PI / 4, 5);
   });
 
   it('checks positions against the room bounds', () => {

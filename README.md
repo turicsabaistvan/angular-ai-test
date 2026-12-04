@@ -18,15 +18,20 @@ standalone components, signals, strict TypeScript, and hand-written CSS.
 ## Gránit presszó 3D scene
 
 The page includes an interactive Three.js diorama of the Gránit presszó
-(`src/app/components/pub-scene`): wooden wainscoting, a bar counter with Kata
-behind it, two round high tables with bar stools on the right, and the five
-characters — Csaba, Kata, Dénes, Robi and Jani.
+(`src/app/components/pub-scene`). Every element is built in code from Three.js
+geometry and procedural `HTMLCanvasElement` textures — no photos or external
+image files are loaded:
 
+- Wooden wainscoted walls, floor, bar counter and back-bar shelves.
+- Two round high tables with stools on the right, four loose bar stools on the
+  left, and a TV mounted at a 45° angle across the top-right corner, opposite
+  the counter, with an animated cartoon screen.
+- The five characters — Csaba, Kata, Dénes, Robi and Jani — are procedural
+  cartoon figures with thick black outlines.
+- Drunkenness rises only when Csaba orders a drink from Kata at the bar; there
+  is no manual slider. At the maximum level Csaba collapses, the camera drops
+  and rolls, and a "Kijózanodás / Újrakezdés" button resets the state.
 - The scene is lazy-loaded, so Three.js does not affect the initial bundle.
-- Character sprites are generated procedurally with `HTMLCanvasElement` and
-  `THREE.CanvasTexture` when no PNG exists in `public/assets/characters/`.
-  Drop in `csaba.png`, `kata.png`, `denes.png`, `robi.png` or `jani.png` to
-  replace a placeholder.
 - Drag the scene to orbit the camera, use the roster or click a character for
   details, and toggle the automatic camera rotation.
 
@@ -38,6 +43,5 @@ characters — Csaba, Kata, Dénes, Robi and Jani.
   scene builder, and procedural canvas art.
 - `src/app/sections` — standalone hero, services, hours/contact, and booking components.
 - `src/app/layout` — header and footer components.
-- `public/assets/characters` — optional PNG character sprites.
 - `tests/unit` — Vitest tests for booking helpers, pub scene data, and signal state.
 - `tests/e2e` — Playwright tests for the rendered landing page, booking flow, and 3D scene.

@@ -11,7 +11,6 @@ export class PubSceneStore implements PubSceneState {
   readonly dialogueCharacter = this.state.dialogueCharacter;
   readonly autoRotate = this.state.autoRotate;
   readonly cameraMode = this.state.cameraMode;
-  readonly drunkenness = this.state.drunkenness;
   readonly sceneStatus = this.state.sceneStatus;
   readonly isLoading = this.state.isLoading;
   readonly isFallback = this.state.isFallback;
@@ -42,10 +41,6 @@ export class PubSceneStore implements PubSceneState {
 
   setCameraMode(mode: CameraMode): void {
     this.state.setCameraMode(mode);
-  }
-
-  setDrunkenness(value: number): void {
-    this.state.setDrunkenness(value);
   }
 
   beginLoading(): void {

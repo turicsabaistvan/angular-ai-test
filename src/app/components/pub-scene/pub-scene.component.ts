@@ -10,7 +10,10 @@ import {
   viewChild,
 } from '@angular/core';
 import { DRINK_MENU, type DrinkId } from '../../core/game-state';
-import { characterNames } from '../../core/pub-scene.data';
+import {
+  PUB_SCENE_LAYOUT,
+  characterNames,
+} from '../../core/pub-scene.data';
 import type { CharacterId } from '../../core/pub-scene.models';
 import { PubSceneStore } from '../../core/pub-scene-store';
 import {
@@ -35,22 +38,32 @@ import type { PubSceneHandle } from './pub-scene.builder';
           </p>
           <h2>Nézz be a Gránit presszóba</h2>
           <p class="section-intro">
-            Saroképület földszinti presszója, Family Guy ihletésű rajzfilmes
-            megjelenítéssel: fa lambériás falak, szemben a pult, jobbra két magas
-            körasztal fa bárszékekkel — és persze az öt törzsvendég.
+            Saroképület földszinti presszója teljes egészében 3D-s geometriából
+            felépítve, Family Guy ihletésű rajzfilmes megjelenítéssel: fa
+            lambériás falak, szemben a pult, jobbra két magas körasztal, balra
+            négy bárszék, a jobb felső sarokban 45°-ban befordított TV — és
+            persze az öt törzsvendég.
           </p>
         </div>
 
         <ul class="pub-badges" aria-label="A jelenet jellemzői">
           <li>Fa lambéria</li>
           <li>Szemben a pult</li>
+          <li>45°-os TV</li>
+          <li>4 bal oldali bárszék</li>
           <li>2 magas körasztal</li>
           <li>5 szereplő</li>
         </ul>
       </div>
 
       <div class="container pub-layout">
-        <div class="pub-stage" data-testid="pub-scene" [attr.data-scene-status]="sceneStatus()">
+        <div
+          class="pub-stage"
+          data-testid="pub-scene"
+          [attr.data-scene-status]="sceneStatus()"
+          [attr.data-bar-stools]="barStoolCount"
+          [attr.data-tv-angle]="tvAngleDegrees"
+        >
           <canvas
             #sceneCanvas
             class="pub-canvas"
@@ -122,21 +135,34 @@ import type { PubSceneHandle } from './pub-scene.builder';
                 aria-hidden="true"
               ></span>
             </div>
-
-            <label class="pub-drunk">
-              <span class="pub-drunk-label">Részegség</span>
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                data-testid="pub-drunkenness"
-                [value]="drunkenness()"
-                (input)="onDrunkennessInput($event)"
-              />
-              <span class="pub-drunk-value">{{ drunkennessPercent() }}%</span>
-            </label>
           </div>
+
+          @if (isCollapsed()) {
+            <div
+              class="pub-collapse"
+              data-testid="pub-collapse"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="pub-collapse-title"
+              aria-describedby="pub-collapse-copy"
+            >
+              <p class="pub-collapse-title" id="pub-collapse-title">
+                Csaba összeesett!
+              </p>
+              <p class="pub-collapse-copy" id="pub-collapse-copy">
+                A Katától rendelt italok végül kifektették a padlóra. Ideje
+                kijózanodni és újrakezdeni.
+              </p>
+              <button
+                type="button"
+                class="pub-collapse-button"
+                data-testid="pub-sober-up"
+                (click)="soberUp()"
+              >
+                Kijózanodás / Újrakezdés
+              </button>
+            </div>
+          }
 
           @if (dialogueCharacter(); as character) {
             @if (guestDialogueId(); as guestId) {
@@ -581,11 +607,12 @@ export class PubSceneComponent {
   protected readonly selectedCharacter = this.store.selectedCharacter;
   protected readonly dialogueCharacter = this.store.dialogueCharacter;
   protected readonly cameraMode = this.store.cameraMode;
-  protected readonly drunkenness = this.gameState.drunkenness;
   protected readonly autoRotate = this.store.autoRotate;
   protected readonly sceneStatus = this.store.sceneStatus;
   protected readonly rosterNames = characterNames();
-  protected readonly drunkennessPercent = this.gameState.drunkennessPercent;
+  protected readonly isCollapsed = this.gameState.isCollapsed;
+  protected readonly barStoolCount = PUB_SCENE_LAYOUT.barStools.length;
+  protected readonly tvAngleDegrees = 45;
   protected readonly drinks = DRINK_MENU;
   protected readonly kataReaction = this.gameState.kataReaction;
   protected readonly isKataDialogue = computed(
@@ -638,10 +665,9 @@ export class PubSceneComponent {
     });
 
     effect(() => {
+      // Drunkenness comes exclusively from the drinks ordered at Kata's bar;
+      // this effect only mirrors that gameplay value into the 3D presentation.
       const level = this.gameState.drunkenness();
-      // The 3D character sway is driven by PubSceneStore, so mirror the
-      // gameplay state (drinks + manual slider) into it.
-      this.store.setDrunkenness(level);
       this.handle?.setDrunkenness(level);
     });
 
@@ -915,9 +941,21 @@ export class PubSceneComponent {
     }
   }
 
-  protected onDrunkennessInput(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    this.gameState.setDrunkenness(Number(input.value));
+  /**
+   * Resets the drink-driven drunkenness and puts the scene back on its feet
+   * after Csaba has collapsed. It never sets an arbitrary level: the only way
+   * up is to order again from Kata.
+   */
+  protected soberUp(): void {
+    this.gameState.reset();
+    this.store.closeDialogue();
+    this.store.selectCharacter(null);
+    this.store.setCameraMode('overview');
+    this.store.setAutoRotate(true);
+    this.handle?.setSelected(null);
+    this.handle?.setAutoRotate(true);
+    this.handle?.setDrunkenness(0);
+    this.handle?.resetView();
   }
 
   private updateJoystick(event: PointerEvent): void {

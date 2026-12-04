@@ -10,7 +10,6 @@ describe('createPubSceneState', () => {
     expect(state.selectedCharacter()).toBeNull();
     expect(state.autoRotate()).toBe(true);
     expect(state.cameraMode()).toBe('overview');
-    expect(state.drunkenness()).toBe(0);
     expect(state.dialogueCharacter()).toBeNull();
     expect(state.sceneStatus()).toBe('idle');
     expect(state.isLoading()).toBe(false);
@@ -65,22 +64,6 @@ describe('createPubSceneState', () => {
     expect(state.cameraMode()).toBe('follow');
   });
 
-  it('clamps the drunkenness level to the 0–1 range', () => {
-    const state = createPubSceneState();
-
-    state.setDrunkenness(0.45);
-    expect(state.drunkenness()).toBe(0.45);
-
-    state.setDrunkenness(-2);
-    expect(state.drunkenness()).toBe(0);
-
-    state.setDrunkenness(8);
-    expect(state.drunkenness()).toBe(1);
-
-    state.setDrunkenness(Number.NaN);
-    expect(state.drunkenness()).toBe(1);
-  });
-
   it('opens a dialogue and selects the speaker', () => {
     const state = createPubSceneState();
 
@@ -125,7 +108,6 @@ describe('createPubSceneState', () => {
     state.openDialogue('robi');
     state.toggleAutoRotate();
     state.toggleCameraMode();
-    state.setDrunkenness(0.8);
     state.markReady();
     state.reset();
 
@@ -133,7 +115,6 @@ describe('createPubSceneState', () => {
     expect(state.dialogueCharacter()).toBeNull();
     expect(state.autoRotate()).toBe(true);
     expect(state.cameraMode()).toBe('overview');
-    expect(state.drunkenness()).toBe(0);
     expect(state.sceneStatus()).toBe('idle');
   });
 });

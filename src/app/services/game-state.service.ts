@@ -22,13 +22,10 @@ export class GameStateService implements GameState {
   readonly drunkennessLabel = this.state.drunkennessLabel;
   readonly blurPx = this.state.blurPx;
   readonly isBlurred = this.state.isBlurred;
+  readonly isCollapsed = this.state.isCollapsed;
   readonly kataReaction = this.state.kataReaction;
   readonly lastDrinkId = this.state.lastDrinkId;
   readonly drinkSummary = this.state.drinkSummary;
-
-  setDrunkenness(value: number): void {
-    this.state.setDrunkenness(value);
-  }
 
   orderDrink(id: DrinkId): Drink | null {
     return this.state.orderDrink(id);

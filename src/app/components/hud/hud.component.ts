@@ -58,6 +58,10 @@ import { GameStateService } from '../../services/game-state.service';
         <p class="hud-state" data-testid="hud-drunkenness-label">
           {{ drunkennessLabel() }}
         </p>
+
+        <p class="hud-note" data-testid="hud-drunkenness-source">
+          Csak a Katától rendelt italok növelik.
+        </p>
       </div>
     </div>
   `,
@@ -160,6 +164,13 @@ import { GameStateService } from '../../services/game-state.service';
         font-family: var(--font-display);
         font-size: 0.98rem;
         letter-spacing: 0.02em;
+      }
+
+      .hud-note {
+        margin-top: 0.15rem;
+        color: var(--muted);
+        font-size: 0.64rem;
+        line-height: 1.4;
       }
 
       @media (max-width: 640px) {

@@ -62,6 +62,27 @@ export interface RoundTableSpec {
   readonly stools: number;
 }
 
+/** A loose bar stool standing along the left-hand side of the room. */
+export interface PubStoolSpec {
+  readonly x: number;
+  readonly z: number;
+  /** Rotation around Y so the seat faces into the room. */
+  readonly rotationY: number;
+}
+
+/**
+ * The wall-mounted TV opposite the counter. It is rotated 45° across the
+ * corner (three quarters of a turn from +Z) so the screen faces the bar.
+ */
+export interface PubTvSpec {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly rotationY: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface PubSceneRoom {
   readonly width: number;
   readonly depth: number;
@@ -81,6 +102,10 @@ export interface PubSceneLayout {
   readonly room: PubSceneRoom;
   readonly bar: PubBarSpec;
   readonly tables: readonly RoundTableSpec[];
+  /** Four bar stools lined up on the left-hand side. */
+  readonly barStools: readonly PubStoolSpec[];
+  /** TV in the top-right corner facing the counter, angled at 45°. */
+  readonly tv: PubTvSpec;
 }
 
 export interface PubLocation {
