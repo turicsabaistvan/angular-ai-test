@@ -9,13 +9,17 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { DRINK_MENU, type DrinkId } from '../../core/game-state';
 import { characterNames } from '../../core/pub-scene.data';
 import type { CharacterId } from '../../core/pub-scene.models';
 import { PubSceneStore } from '../../core/pub-scene-store';
+import { GameStateService } from '../../services/game-state.service';
+import { HudComponent } from '../hud/hud.component';
 import type { PubSceneHandle } from './pub-scene.builder';
 
 @Component({
   selector: 'app-pub-scene',
+  imports: [HudComponent],
   template: `
     <section class="pub-section section" id="presszo" data-testid="pub-scene-section">
       <div class="container pub-heading">
@@ -47,8 +51,11 @@ import type { PubSceneHandle } from './pub-scene.builder';
             class="pub-canvas"
             data-testid="pub-scene-canvas"
             role="img"
+            [style.filter]="canvasBlurFilter()"
             [attr.aria-label]="'Gránit presszó 3D-s belső tere. Szereplők: ' + rosterNames"
           ></canvas>
+
+          <app-hud />
 
           @if (sceneStatus() === 'loading' || sceneStatus() === 'idle') {
             <div class="pub-status" data-testid="pub-scene-loading" role="status">
@@ -146,8 +153,53 @@ import type { PubSceneHandle } from './pub-scene.builder';
                   ×
                 </button>
               </div>
-              <p class="pub-dialogue-quote">„{{ character.quote }}”</p>
-              <p class="pub-dialogue-role">{{ character.role }}</p>
+
+              @if (isKataDialogue()) {
+                <p class="pub-dialogue-quote" data-testid="pub-kata-question">
+                  „Mit iszik, Csaba? A pultnál mindig akad egy hely.”
+                </p>
+
+                <div
+                  class="pub-drink-options"
+                  role="group"
+                  aria-label="Italválasztás Katánál"
+                  data-testid="pub-drink-options"
+                >
+                  @for (drink of drinks; track drink.id) {
+                    <button
+                      type="button"
+                      class="pub-drink-option"
+                      [attr.data-testid]="'pub-drink-' + drink.id"
+                      (click)="orderDrink(drink.id)"
+                    >
+                      <span class="pub-drink-name">{{ drink.name }}</span>
+                      <span class="pub-drink-description">{{ drink.description }}</span>
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="pub-drink-option pub-drink-cancel"
+                    data-testid="pub-drink-cancel"
+                    (click)="cancelDrinkOrder()"
+                  >
+                    <span class="pub-drink-name">Mégsem</span>
+                    <span class="pub-drink-description">Most inkább nem kérek</span>
+                  </button>
+                </div>
+
+                @if (kataReaction(); as reaction) {
+                  <p
+                    class="pub-dialogue-quote pub-kata-reaction"
+                    data-testid="pub-kata-reaction"
+                    aria-live="polite"
+                  >
+                    „{{ reaction }}”
+                  </p>
+                }
+              } @else {
+                <p class="pub-dialogue-quote">„{{ character.quote }}”</p>
+                <p class="pub-dialogue-role">{{ character.role }}</p>
+              }
             </div>
           }
         </div>
@@ -193,6 +245,17 @@ import type { PubSceneHandle } from './pub-scene.builder';
               <h4>{{ character.name }} · {{ character.role }}</h4>
               <p>{{ character.description }}</p>
               <p class="pub-quote">„{{ character.quote }}”</p>
+
+              @if (character.id === 'kata') {
+                <button
+                  type="button"
+                  class="pub-order-button"
+                  data-testid="pub-order-from-kata"
+                  (click)="startKataOrder()"
+                >
+                  Ital rendelése Katától
+                </button>
+              }
             </div>
           } @else {
             <p class="pub-hint" data-testid="pub-hint">
@@ -488,6 +551,7 @@ import type { PubSceneHandle } from './pub-scene.builder';
 })
 export class PubSceneComponent {
   private readonly store = inject(PubSceneStore);
+  private readonly gameState = inject(GameStateService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly canvasRef =
     viewChild.required<ElementRef<HTMLCanvasElement>>('sceneCanvas');
@@ -496,13 +560,21 @@ export class PubSceneComponent {
   protected readonly selectedCharacter = this.store.selectedCharacter;
   protected readonly dialogueCharacter = this.store.dialogueCharacter;
   protected readonly cameraMode = this.store.cameraMode;
-  protected readonly drunkenness = this.store.drunkenness;
+  protected readonly drunkenness = this.gameState.drunkenness;
   protected readonly autoRotate = this.store.autoRotate;
   protected readonly sceneStatus = this.store.sceneStatus;
   protected readonly rosterNames = characterNames();
-  protected readonly drunkennessPercent = computed(() =>
-    Math.round(this.store.drunkenness() * 100),
+  protected readonly drunkennessPercent = this.gameState.drunkennessPercent;
+  protected readonly drinks = DRINK_MENU;
+  protected readonly kataReaction = this.gameState.kataReaction;
+  protected readonly isKataDialogue = computed(
+    () => this.store.dialogueCharacter()?.id === 'kata',
   );
+  protected readonly canvasBlurFilter = computed(() => {
+    const px = this.gameState.blurPx();
+
+    return px > 0 ? `blur(${px}px)` : 'none';
+  });
 
   private readonly joystickPointerId = signal<number | null>(null);
   private readonly joystickOffset = signal({ x: 0, y: 0 });
@@ -540,7 +612,10 @@ export class PubSceneComponent {
     });
 
     effect(() => {
-      const level = this.store.drunkenness();
+      const level = this.gameState.drunkenness();
+      // The 3D character sway is driven by PubSceneStore, so mirror the
+      // gameplay state (drinks + manual slider) into it.
+      this.store.setDrunkenness(level);
       this.handle?.setDrunkenness(level);
     });
 
@@ -569,6 +644,25 @@ export class PubSceneComponent {
   }
 
   protected closeDialogue(): void {
+    this.store.closeDialogue();
+  }
+
+  /**
+   * Opens Kata's drink menu. Clicking her in the 3D scene already walks Csaba
+   * to the bar; this button is the accessible equivalent for the roster.
+   */
+  protected startKataOrder(): void {
+    this.store.selectCharacter('kata');
+    this.store.openDialogue('kata');
+    this.handle?.walkToCharacter('kata');
+  }
+
+  protected orderDrink(id: DrinkId): void {
+    this.gameState.orderDrink(id);
+  }
+
+  protected cancelDrinkOrder(): void {
+    this.gameState.clearReaction();
     this.store.closeDialogue();
   }
 
@@ -607,7 +701,7 @@ export class PubSceneComponent {
       handle.setAutoRotate(this.store.autoRotate());
       handle.setSelected(this.store.selectedCharacter()?.id ?? null);
       handle.setCameraMode(this.store.cameraMode());
-      handle.setDrunkenness(this.store.drunkenness());
+      handle.setDrunkenness(this.gameState.drunkenness());
 
       this.observeSize(canvas, handle);
       this.attachPointer(canvas, handle);
@@ -774,7 +868,7 @@ export class PubSceneComponent {
 
   protected onDrunkennessInput(event: Event): void {
     const input = event.target as HTMLInputElement;
-    this.store.setDrunkenness(Number(input.value));
+    this.gameState.setDrunkenness(Number(input.value));
   }
 
   private updateJoystick(event: PointerEvent): void {

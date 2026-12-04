@@ -97,4 +97,67 @@ test.describe('Gránit presszó 3D scene', () => {
     await expect(page.getByTestId('pub-character-detail')).toHaveCount(0);
     await expect(page.getByTestId('pub-hint')).toBeVisible();
   });
+
+  test('Kata offers drinks and the HUD tracks the order', async ({ page }) => {
+    await expect(page.getByTestId('hud-drinks-count')).toContainText('0 db');
+    await expect(page.getByTestId('hud-drunkenness-label')).toHaveText('Józan');
+
+    await page.getByTestId('pub-character-kata').click();
+    await page.getByTestId('pub-order-from-kata').click();
+
+    await expect(page.getByTestId('pub-dialogue')).toBeVisible();
+    await expect(page.getByTestId('pub-kata-question')).toContainText('Mit iszik');
+
+    for (const drink of ['sor', 'fraccs', 'palinka', 'szodaviz', 'cancel']) {
+      await expect(page.getByTestId(`pub-drink-${drink}`)).toBeVisible();
+    }
+
+    await page.getByTestId('pub-drink-palinka').click();
+
+    await expect(page.getByTestId('hud-drinks-count')).toContainText('1 db');
+    await expect(page.getByTestId('hud-drinks-list')).toContainText('Pálinka');
+    await expect(page.getByTestId('hud-drunkenness-label')).toHaveText('Kótyagos');
+    await expect(page.getByTestId('pub-kata-reaction')).toContainText('Pálinka');
+
+    await page.getByTestId('pub-drink-szodaviz').click();
+
+    await expect(page.getByTestId('hud-drinks-count')).toContainText('2 db');
+    await expect(page.getByTestId('hud-drinks-list')).toContainText('Szódavíz');
+    await expect(page.getByTestId('hud-drunkenness')).toHaveText('22%');
+  });
+
+  test('applies a clear blur effect at a high drunkenness level', async ({ page }) => {
+    const blur = page.getByTestId('hud-blur');
+    const canvas = page.getByTestId('pub-scene-canvas');
+
+    await expect(blur).toHaveAttribute('data-blur-px', '0');
+    expect(
+      await canvas.evaluate((element) => getComputedStyle(element).filter),
+    ).toBe('none');
+
+    const slider = page.getByTestId('pub-drunkenness');
+    await slider.evaluate((input: HTMLInputElement) => {
+      input.value = '0.9';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    const blurPx = Number(await blur.getAttribute('data-blur-px'));
+
+    expect(blurPx).toBeGreaterThan(0);
+    await expect(blur).toHaveCSS('backdrop-filter', `blur(${blurPx}px)`);
+    expect(
+      await canvas.evaluate((element) => getComputedStyle(element).filter),
+    ).toContain('blur');
+    await expect(page.getByTestId('hud-drunkenness-label')).toHaveText('Kész van');
+  });
+
+  test('cancelling Kata\'s order closes the dialogue', async ({ page }) => {
+    await page.getByTestId('pub-character-kata').click();
+    await page.getByTestId('pub-order-from-kata').click();
+    await expect(page.getByTestId('pub-drink-options')).toBeVisible();
+
+    await page.getByTestId('pub-drink-cancel').click();
+
+    await expect(page.getByTestId('pub-dialogue')).toHaveCount(0);
+  });
 });
