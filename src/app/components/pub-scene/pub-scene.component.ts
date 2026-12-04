@@ -13,13 +13,18 @@ import { DRINK_MENU, type DrinkId } from '../../core/game-state';
 import { characterNames } from '../../core/pub-scene.data';
 import type { CharacterId } from '../../core/pub-scene.models';
 import { PubSceneStore } from '../../core/pub-scene-store';
+import {
+  isDialogueGuestId,
+  type DialogueGuestId,
+} from '../../data/dialogues.data';
 import { GameStateService } from '../../services/game-state.service';
+import { DialogueBoxComponent } from '../dialogue-box/dialogue-box.component';
 import { HudComponent } from '../hud/hud.component';
 import type { PubSceneHandle } from './pub-scene.builder';
 
 @Component({
   selector: 'app-pub-scene',
-  imports: [HudComponent],
+  imports: [HudComponent, DialogueBoxComponent],
   template: `
     <section class="pub-section section" id="presszo" data-testid="pub-scene-section">
       <div class="container pub-heading">
@@ -134,73 +139,80 @@ import type { PubSceneHandle } from './pub-scene.builder';
           </div>
 
           @if (dialogueCharacter(); as character) {
-            <div
-              class="pub-dialogue"
-              data-testid="pub-dialogue"
-              role="dialog"
-              aria-label="Párbeszéd"
-              aria-live="polite"
-            >
-              <div class="pub-dialogue-head">
-                <span class="pub-dialogue-name">{{ character.name }}</span>
-                <button
-                  type="button"
-                  class="pub-dialogue-close"
-                  data-testid="pub-dialogue-close"
-                  aria-label="Párbeszéd bezárása"
-                  (click)="closeDialogue()"
-                >
-                  ×
-                </button>
-              </div>
-
-              @if (isKataDialogue()) {
-                <p class="pub-dialogue-quote" data-testid="pub-kata-question">
-                  „Mit iszik, Csaba? A pultnál mindig akad egy hely.”
-                </p>
-
-                <div
-                  class="pub-drink-options"
-                  role="group"
-                  aria-label="Italválasztás Katánál"
-                  data-testid="pub-drink-options"
-                >
-                  @for (drink of drinks; track drink.id) {
-                    <button
-                      type="button"
-                      class="pub-drink-option"
-                      [attr.data-testid]="'pub-drink-' + drink.id"
-                      (click)="orderDrink(drink.id)"
-                    >
-                      <span class="pub-drink-name">{{ drink.name }}</span>
-                      <span class="pub-drink-description">{{ drink.description }}</span>
-                    </button>
-                  }
+            @if (guestDialogueId(); as guestId) {
+              <app-dialogue-box
+                [characterId]="guestId"
+                (closed)="closeDialogue()"
+              />
+            } @else {
+              <div
+                class="pub-dialogue"
+                data-testid="pub-dialogue"
+                role="dialog"
+                aria-label="Párbeszéd"
+                aria-live="polite"
+              >
+                <div class="pub-dialogue-head">
+                  <span class="pub-dialogue-name">{{ character.name }}</span>
                   <button
                     type="button"
-                    class="pub-drink-option pub-drink-cancel"
-                    data-testid="pub-drink-cancel"
-                    (click)="cancelDrinkOrder()"
+                    class="pub-dialogue-close"
+                    data-testid="pub-dialogue-close"
+                    aria-label="Párbeszéd bezárása"
+                    (click)="closeDialogue()"
                   >
-                    <span class="pub-drink-name">Mégsem</span>
-                    <span class="pub-drink-description">Most inkább nem kérek</span>
+                    ×
                   </button>
                 </div>
 
-                @if (kataReaction(); as reaction) {
-                  <p
-                    class="pub-dialogue-quote pub-kata-reaction"
-                    data-testid="pub-kata-reaction"
-                    aria-live="polite"
-                  >
-                    „{{ reaction }}”
+                @if (isKataDialogue()) {
+                  <p class="pub-dialogue-quote" data-testid="pub-kata-question">
+                    „Mit iszik, Csaba? A pultnál mindig akad egy hely.”
                   </p>
+
+                  <div
+                    class="pub-drink-options"
+                    role="group"
+                    aria-label="Italválasztás Katánál"
+                    data-testid="pub-drink-options"
+                  >
+                    @for (drink of drinks; track drink.id) {
+                      <button
+                        type="button"
+                        class="pub-drink-option"
+                        [attr.data-testid]="'pub-drink-' + drink.id"
+                        (click)="orderDrink(drink.id)"
+                      >
+                        <span class="pub-drink-name">{{ drink.name }}</span>
+                        <span class="pub-drink-description">{{ drink.description }}</span>
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="pub-drink-option pub-drink-cancel"
+                      data-testid="pub-drink-cancel"
+                      (click)="cancelDrinkOrder()"
+                    >
+                      <span class="pub-drink-name">Mégsem</span>
+                      <span class="pub-drink-description">Most inkább nem kérek</span>
+                    </button>
+                  </div>
+
+                  @if (kataReaction(); as reaction) {
+                    <p
+                      class="pub-dialogue-quote pub-kata-reaction"
+                      data-testid="pub-kata-reaction"
+                      aria-live="polite"
+                    >
+                      „{{ reaction }}”
+                    </p>
+                  }
+                } @else {
+                  <p class="pub-dialogue-quote">„{{ character.quote }}”</p>
+                  <p class="pub-dialogue-role">{{ character.role }}</p>
                 }
-              } @else {
-                <p class="pub-dialogue-quote">„{{ character.quote }}”</p>
-                <p class="pub-dialogue-role">{{ character.role }}</p>
-              }
-            </div>
+              </div>
+            }
           }
         </div>
 
@@ -254,6 +266,15 @@ import type { PubSceneHandle } from './pub-scene.builder';
                   (click)="startKataOrder()"
                 >
                   Ital rendelése Katától
+                </button>
+              } @else if (isGuestCharacter(character.id)) {
+                <button
+                  type="button"
+                  class="pub-order-button"
+                  [attr.data-testid]="'pub-talk-to-' + character.id"
+                  (click)="startGuestDialogue(character.id)"
+                >
+                  Beszélgetés indítása
                 </button>
               }
             </div>
@@ -570,6 +591,11 @@ export class PubSceneComponent {
   protected readonly isKataDialogue = computed(
     () => this.store.dialogueCharacter()?.id === 'kata',
   );
+  protected readonly guestDialogueId = computed<DialogueGuestId | null>(() => {
+    const id = this.store.dialogueCharacter()?.id;
+
+    return id !== undefined && isDialogueGuestId(id) ? id : null;
+  });
   protected readonly canvasBlurFilter = computed(() => {
     const px = this.gameState.blurPx();
 
@@ -633,6 +659,29 @@ export class PubSceneComponent {
 
     this.store.selectCharacter(isSelected ? null : id);
     this.handle?.setSelected(isSelected ? null : id);
+
+    // Selecting a regular from the roster is already an interaction, so open
+    // their branching conversation right away. Kata keeps her dedicated drink
+    // button and Csaba has no dialogue of his own.
+    if (!isSelected && isDialogueGuestId(id)) {
+      this.store.openDialogue(id);
+      this.handle?.walkToCharacter(id);
+    }
+  }
+
+  protected isGuestCharacter(id: CharacterId): boolean {
+    return isDialogueGuestId(id);
+  }
+
+  /** Opens the branching dialogue for Dénes, Jani or Robi. */
+  protected startGuestDialogue(id: CharacterId): void {
+    if (!isDialogueGuestId(id)) {
+      return;
+    }
+
+    this.store.selectCharacter(id);
+    this.store.openDialogue(id);
+    this.handle?.walkToCharacter(id);
   }
 
   protected toggleAutoRotate(): void {
