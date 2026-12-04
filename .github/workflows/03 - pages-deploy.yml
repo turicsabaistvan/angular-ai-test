@@ -1,4 +1,4 @@
-name: 05 - Deploy Angular to GitHub Pages
+name: 03 - Deploy Angular to GitHub Pages
 
 on:
   push:
