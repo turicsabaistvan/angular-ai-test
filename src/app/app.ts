@@ -1,4 +1,5 @@
 import { Component } from '@angular/core';
+import { PubSceneComponent } from './components/pub-scene/pub-scene.component';
 import { SiteFooterComponent } from './layout/site-footer/site-footer';
 import { SiteHeaderComponent } from './layout/site-header/site-header';
 import { BookingSectionComponent } from './sections/booking-section/booking-section';
@@ -11,6 +12,7 @@ import { ServicesSectionComponent } from './sections/services-section/services-s
   imports: [
     SiteHeaderComponent,
     HeroSectionComponent,
+    PubSceneComponent,
     ServicesSectionComponent,
     HoursContactSectionComponent,
     BookingSectionComponent,
