@@ -1,0 +1,91 @@
+name: 05 - Deploy Angular to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch or ref to deploy (default: main)"
+        required: false
+        default: "main"
+        type: string
+
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build-and-deploy-pages:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: |
+          set -e
+          if [ -f package.json ]; then
+            npm ci
+          else
+            echo "No package.json found - skipping Pages build."
+            exit 0
+          fi
+
+      - name: Build static site for GitHub Pages
+        id: build_pages
+        env:
+          GITHUB_PAGES: "true"
+        run: |
+          set -e
+          npm run build -- --base-href "/${{ github.event.repository.name }}/"
+
+          if [ ! -f "out/index.html" ]; then
+            mkdir -p out
+            BROWSER_DIR=$(find dist -maxdepth 3 -name "index.html" -path "*/browser/*" -exec dirname {} \; | head -n 1)
+            if [ -n "$BROWSER_DIR" ]; then
+              cp -r "$BROWSER_DIR"/* out/
+            elif [ -d "dist" ]; then
+              cp -r dist/* out/
+            fi
+          fi
+
+          if [ -f "out/index.html" ]; then
+            cp out/index.html out/404.html
+            echo "has_out=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ERROR: out/index.html not found after build."
+            exit 1
+          fi
+
+      - name: Configure GitHub Pages
+        if: steps.build_pages.outputs.has_out == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Upload site artifact to GitHub Pages
+        if: steps.build_pages.outputs.has_out == 'true'
+        id: upload_pages_artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./out
+
+      - name: Deploy site to GitHub Pages
+        if: steps.build_pages.outputs.has_out == 'true' && steps.upload_pages_artifact.outcome == 'success'
+        id: deployment
+        uses: actions/deploy-pages@v4
