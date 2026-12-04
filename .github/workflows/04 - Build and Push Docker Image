@@ -1,4 +1,4 @@
-name: 03 - Build and Push Docker Image
+name: 04 - Build and Push Docker Image
 
 on:
   workflow_dispatch:
