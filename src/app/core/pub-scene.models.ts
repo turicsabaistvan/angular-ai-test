@@ -91,3 +91,9 @@ export interface PubLocation {
 }
 
 export type SceneStatus = 'idle' | 'loading' | 'ready' | 'fallback';
+
+/**
+ * `overview` is the wide pub camera, `follow` tracks Csaba around the room.
+ * Both can be orbited by dragging on the canvas.
+ */
+export type CameraMode = 'overview' | 'follow';

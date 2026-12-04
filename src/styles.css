@@ -1048,3 +1048,182 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Gránit presszó on-canvas HUD (joystick, drunkenness slider, dialogue) */
+.pub-stage .pub-hud {
+  position: absolute;
+  left: 1rem;
+  bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.65rem;
+  pointer-events: none;
+}
+
+.pub-stage .pub-joystick {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border: 1px solid rgba(201, 161, 95, 0.55);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(201, 161, 95, 0.2), transparent 62%),
+    rgba(20, 17, 14, 0.78);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  backdrop-filter: blur(6px);
+}
+
+.pub-stage .pub-joystick-ring {
+  position: absolute;
+  inset: 14px;
+  border: 1px dashed rgba(246, 240, 229, 0.28);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.pub-stage .pub-joystick-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(246, 240, 229, 0.45);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255, 234, 178, 0.95), var(--gold) 62%);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  transform: translate(-50%, -50%);
+  transition: transform 90ms ease-out;
+  pointer-events: none;
+}
+
+.pub-stage .pub-joystick:active .pub-joystick-knob {
+  transition: none;
+}
+
+.pub-stage .pub-drunk {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid rgba(201, 161, 95, 0.35);
+  border-radius: 999px;
+  background: rgba(20, 17, 14, 0.82);
+  color: var(--cream);
+  font-size: 0.72rem;
+  pointer-events: auto;
+  backdrop-filter: blur(6px);
+}
+
+.pub-stage .pub-drunk input {
+  width: 82px;
+  accent-color: var(--gold-bright);
+  cursor: pointer;
+}
+
+.pub-stage .pub-drunk-label {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pub-stage .pub-drunk-value {
+  min-width: 2.1rem;
+  color: var(--gold-bright);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.pub-stage .pub-dialogue {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  width: min(320px, calc(100% - 128px));
+  padding: 0.85rem 0.95rem;
+  border: 1px solid rgba(201, 161, 95, 0.65);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(201, 161, 95, 0.14), transparent 55%),
+    rgba(20, 17, 14, 0.92);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+}
+
+.pub-stage .pub-dialogue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.pub-stage .pub-dialogue-name {
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+
+.pub-stage .pub-dialogue-close {
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(201, 161, 95, 0.4);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--cream);
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.pub-stage .pub-dialogue-close:hover,
+.pub-stage .pub-dialogue-close:focus-visible {
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+}
+
+.pub-stage .pub-dialogue-quote {
+  margin-top: 0.35rem;
+  color: var(--cream-soft);
+  font-size: 0.85rem;
+  font-style: italic;
+  line-height: 1.5;
+}
+
+.pub-stage .pub-dialogue-role {
+  margin-top: 0.3rem;
+  color: var(--muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 640px) {
+  .pub-stage .pub-hud {
+    left: 0.7rem;
+    bottom: 0.7rem;
+  }
+
+  .pub-stage .pub-joystick {
+    width: 84px;
+    height: 84px;
+  }
+
+  .pub-stage .pub-drunk {
+    gap: 0.35rem;
+    padding: 0.3rem 0.55rem;
+  }
+
+  .pub-stage .pub-drunk input {
+    width: 64px;
+  }
+
+  .pub-stage .pub-dialogue {
+    right: 0.7rem;
+    bottom: 0.7rem;
+    width: min(260px, calc(100% - 108px));
+  }
+}

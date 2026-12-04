@@ -1,10 +1,12 @@
 import {
   afterNextRender,
   Component,
+  computed,
   DestroyRef,
   type ElementRef,
   effect,
   inject,
+  signal,
   viewChild,
 } from '@angular/core';
 import { characterNames } from '../../core/pub-scene.data';
@@ -64,6 +66,15 @@ import type { PubSceneHandle } from './pub-scene.builder';
             <button
               type="button"
               class="pub-control"
+              data-testid="pub-toggle-camera"
+              [attr.aria-pressed]="cameraMode() === 'follow'"
+              (click)="toggleCameraMode()"
+            >
+              {{ cameraMode() === 'follow' ? 'Áttekintő kamera' : 'Csaba követése' }}
+            </button>
+            <button
+              type="button"
+              class="pub-control"
               data-testid="pub-toggle-rotation"
               [attr.aria-pressed]="autoRotate()"
               (click)="toggleAutoRotate()"
@@ -79,6 +90,66 @@ import type { PubSceneHandle } from './pub-scene.builder';
               Nézet visszaállítása
             </button>
           </div>
+
+          <div class="pub-hud">
+            <div
+              class="pub-joystick"
+              data-testid="pub-joystick"
+              role="group"
+              aria-label="Virtuális joystick Csaba mozgatásához"
+              (pointerdown)="onJoystickDown($event)"
+              (pointermove)="onJoystickMove($event)"
+              (pointerup)="onJoystickUp($event)"
+              (pointercancel)="onJoystickUp($event)"
+              (lostpointercapture)="onJoystickUp($event)"
+            >
+              <span class="pub-joystick-ring" aria-hidden="true"></span>
+              <span
+                class="pub-joystick-knob"
+                [style.transform]="joystickKnobTransform()"
+                aria-hidden="true"
+              ></span>
+            </div>
+
+            <label class="pub-drunk">
+              <span class="pub-drunk-label">Részegség</span>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                data-testid="pub-drunkenness"
+                [value]="drunkenness()"
+                (input)="onDrunkennessInput($event)"
+              />
+              <span class="pub-drunk-value">{{ drunkennessPercent() }}%</span>
+            </label>
+          </div>
+
+          @if (dialogueCharacter(); as character) {
+            <div
+              class="pub-dialogue"
+              data-testid="pub-dialogue"
+              role="dialog"
+              aria-label="Párbeszéd"
+              aria-live="polite"
+            >
+              <div class="pub-dialogue-head">
+                <span class="pub-dialogue-name">{{ character.name }}</span>
+                <button
+                  type="button"
+                  class="pub-dialogue-close"
+                  data-testid="pub-dialogue-close"
+                  aria-label="Párbeszéd bezárása"
+                  (click)="closeDialogue()"
+                >
+                  ×
+                </button>
+              </div>
+              <p class="pub-dialogue-quote">„{{ character.quote }}”</p>
+              <p class="pub-dialogue-role">{{ character.role }}</p>
+            </div>
+          }
         </div>
 
         <aside class="pub-sidebar">
@@ -423,16 +494,30 @@ export class PubSceneComponent {
 
   protected readonly characters = this.store.characters;
   protected readonly selectedCharacter = this.store.selectedCharacter;
+  protected readonly dialogueCharacter = this.store.dialogueCharacter;
+  protected readonly cameraMode = this.store.cameraMode;
+  protected readonly drunkenness = this.store.drunkenness;
   protected readonly autoRotate = this.store.autoRotate;
   protected readonly sceneStatus = this.store.sceneStatus;
   protected readonly rosterNames = characterNames();
+  protected readonly drunkennessPercent = computed(() =>
+    Math.round(this.store.drunkenness() * 100),
+  );
+
+  private readonly joystickPointerId = signal<number | null>(null);
+  private readonly joystickOffset = signal({ x: 0, y: 0 });
+  protected readonly joystickKnobTransform = computed(() => {
+    const offset = this.joystickOffset();
+
+    return `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px))`;
+  });
 
   private handle: PubSceneHandle | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private frameId = 0;
   private destroyed = false;
-  private readonly pointer = { active: false, lastX: 0, moved: 0 };
+  private readonly pointer = { active: false, lastX: 0, lastY: 0, moved: 0 };
 
   constructor() {
     afterNextRender(() => {
@@ -449,6 +534,16 @@ export class PubSceneComponent {
       this.handle?.setAutoRotate(rotating);
     });
 
+    effect(() => {
+      const mode = this.store.cameraMode();
+      this.handle?.setCameraMode(mode);
+    });
+
+    effect(() => {
+      const level = this.store.drunkenness();
+      this.handle?.setDrunkenness(level);
+    });
+
     this.destroyRef.onDestroy(() => {
       this.teardown();
     });
@@ -456,6 +551,11 @@ export class PubSceneComponent {
 
   protected selectCharacter(id: CharacterId): void {
     const isSelected = this.store.selectedCharacter()?.id === id;
+
+    if (isSelected) {
+      this.store.closeDialogue();
+    }
+
     this.store.selectCharacter(isSelected ? null : id);
     this.handle?.setSelected(isSelected ? null : id);
   }
@@ -464,9 +564,19 @@ export class PubSceneComponent {
     this.store.toggleAutoRotate();
   }
 
+  protected toggleCameraMode(): void {
+    this.store.toggleCameraMode();
+  }
+
+  protected closeDialogue(): void {
+    this.store.closeDialogue();
+  }
+
   protected resetView(): void {
     this.store.selectCharacter(null);
+    this.store.closeDialogue();
     this.store.setAutoRotate(true);
+    this.store.setCameraMode('overview');
     this.handle?.setSelected(null);
     this.handle?.setAutoRotate(true);
     this.handle?.resetView();
@@ -488,25 +598,28 @@ export class PubSceneComponent {
         return;
       }
 
-      const handle = createPubScene(canvas);
+      const handle = createPubScene(canvas, {
+        onCharacterReached: (id) => {
+          this.store.openDialogue(id);
+        },
+      });
       this.handle = handle;
       handle.setAutoRotate(this.store.autoRotate());
       handle.setSelected(this.store.selectedCharacter()?.id ?? null);
+      handle.setCameraMode(this.store.cameraMode());
+      handle.setDrunkenness(this.store.drunkenness());
 
       this.observeSize(canvas, handle);
       this.attachPointer(canvas, handle);
 
-      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-      if (reduceMotion) {
-        handle.frame(0);
-      } else {
-        const loop = (time: number): void => {
-          handle.frame(time);
-          this.frameId = window.requestAnimationFrame(loop);
-        };
+      // The loop always runs: movement and user-driven camera work even when
+      // the visitor prefers reduced motion, only the ambient rotation is
+      // controlled by the existing toggle.
+      const loop = (time: number): void => {
+        handle.frame(time);
         this.frameId = window.requestAnimationFrame(loop);
-      }
+      };
+      this.frameId = window.requestAnimationFrame(loop);
 
       this.store.markReady();
     } catch (error) {
@@ -559,6 +672,7 @@ export class PubSceneComponent {
   private readonly onPointerDown = (event: PointerEvent): void => {
     this.pointer.active = true;
     this.pointer.lastX = event.clientX;
+    this.pointer.lastY = event.clientY;
     this.pointer.moved = 0;
     this.canvas?.setPointerCapture?.(event.pointerId);
   };
@@ -568,10 +682,12 @@ export class PubSceneComponent {
       return;
     }
 
-    const delta = event.clientX - this.pointer.lastX;
+    const deltaX = event.clientX - this.pointer.lastX;
+    const deltaY = event.clientY - this.pointer.lastY;
     this.pointer.lastX = event.clientX;
-    this.pointer.moved += Math.abs(delta);
-    this.pointerHandle?.orbitBy(delta * 0.004);
+    this.pointer.lastY = event.clientY;
+    this.pointer.moved += Math.hypot(deltaX, deltaY);
+    this.pointerHandle?.orbitBy(deltaX * 0.004, deltaY * 0.003);
   };
 
   private readonly onPointerUp = (event: PointerEvent): void => {
@@ -580,25 +696,114 @@ export class PubSceneComponent {
     }
 
     this.pointer.active = false;
-    this.canvas?.releasePointerCapture?.(event.pointerId);
 
-    if (this.pointer.moved < 6 && this.pointerHandle && this.canvas) {
-      const id = this.pointerHandle.pick(
-        event.clientX,
-        event.clientY,
-        this.canvas.getBoundingClientRect(),
-      );
+    if (this.canvas?.hasPointerCapture(event.pointerId)) {
+      this.canvas.releasePointerCapture(event.pointerId);
+    }
 
-      if (id) {
-        this.store.selectCharacter(id);
-        this.pointerHandle.setSelected(id);
-      }
+    if (this.pointer.moved >= 6 || !this.pointerHandle || !this.canvas) {
+      return;
+    }
+
+    const rect = this.canvas.getBoundingClientRect();
+    const id = this.pointerHandle.pick(event.clientX, event.clientY, rect);
+
+    if (id === 'csaba') {
+      this.store.selectCharacter('csaba');
+      this.pointerHandle.setSelected('csaba');
+      return;
+    }
+
+    if (id) {
+      // Tapping one of the regulars walks Csaba over and opens the dialogue
+      // once he arrives (handled by the builder callback).
+      this.store.selectCharacter(id);
+      this.pointerHandle.setSelected(id);
+      this.pointerHandle.walkToCharacter(id);
+      return;
+    }
+
+    const floorPoint = this.pointerHandle.pickFloor(event.clientX, event.clientY, rect);
+
+    if (floorPoint) {
+      this.store.selectCharacter(null);
+      this.store.closeDialogue();
+      this.pointerHandle.setSelected(null);
+      this.pointerHandle.walkTo(floorPoint);
     }
   };
 
   private readonly onPointerCancel = (): void => {
     this.pointer.active = false;
   };
+
+  protected onJoystickDown(event: PointerEvent): void {
+    this.joystickPointerId.set(event.pointerId);
+    this.store.closeDialogue();
+
+    const target = event.currentTarget as HTMLElement | null;
+    target?.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+    this.updateJoystick(event);
+  }
+
+  protected onJoystickMove(event: PointerEvent): void {
+    if (this.joystickPointerId() !== event.pointerId) {
+      return;
+    }
+
+    event.preventDefault();
+    this.updateJoystick(event);
+  }
+
+  protected onJoystickUp(event: PointerEvent): void {
+    if (this.joystickPointerId() !== event.pointerId) {
+      return;
+    }
+
+    this.joystickPointerId.set(null);
+    this.joystickOffset.set({ x: 0, y: 0 });
+    this.handle?.setMoveInput(0, 0);
+
+    const target = event.currentTarget as HTMLElement | null;
+
+    if (target?.hasPointerCapture?.(event.pointerId)) {
+      target.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  protected onDrunkennessInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.store.setDrunkenness(Number(input.value));
+  }
+
+  private updateJoystick(event: PointerEvent): void {
+    const target = event.currentTarget as HTMLElement | null;
+
+    if (!target) {
+      return;
+    }
+
+    const rect = target.getBoundingClientRect();
+    const centreX = rect.left + rect.width / 2;
+    const centreY = rect.top + rect.height / 2;
+    const radius = Math.min(rect.width, rect.height) * 0.36;
+    let offsetX = event.clientX - centreX;
+    let offsetY = event.clientY - centreY;
+    const distance = Math.hypot(offsetX, offsetY);
+
+    if (distance > radius && distance > 0) {
+      offsetX = (offsetX / distance) * radius;
+      offsetY = (offsetY / distance) * radius;
+    }
+
+    this.joystickOffset.set({ x: offsetX, y: offsetY });
+
+    const normalX = radius > 0 ? offsetX / radius : 0;
+    const normalY = radius > 0 ? offsetY / radius : 0;
+    // Screen "up" (negative Y) is forward, so the handle receives +Y forward.
+    this.handle?.setMoveInput(normalX, -normalY);
+  }
 
   private teardown(): void {
     this.destroyed = true;
