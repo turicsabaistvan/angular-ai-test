@@ -168,6 +168,65 @@ test.describe('Gránit presszó 3D scene', () => {
     await expect(page.getByTestId('hud-drunkenness-label')).toHaveText('Kész van');
   });
 
+  test('regulars hold a multi-round, multi-sentence conversation', async ({ page }) => {
+    await page.getByTestId('pub-character-denes').click();
+
+    await expect(page.getByTestId('dialogue-box')).toBeVisible();
+    await expect(page.getByTestId('dialogue-speaker')).toHaveText('Dénes');
+
+    const lines = page.getByTestId('dialogue-lines').locator('p');
+
+    await expect(lines).toHaveCount(1);
+    await page.getByTestId('dialogue-next-line').click();
+    await expect(lines).toHaveCount(2);
+    await page.getByTestId('dialogue-next-line').click();
+    await expect(lines).toHaveCount(3);
+
+    await page.getByTestId('dialogue-choice-denes-second-office').click();
+    await expect(page.getByTestId('dialogue-reaction')).toContainText('espressót');
+    await expect(page.getByTestId('dialogue-continue')).toBeVisible();
+
+    await page.getByTestId('dialogue-continue').click();
+
+    await expect(page.getByTestId('pub-dialogue')).toHaveAttribute(
+      'data-dialogue-node',
+      'denes-espresso-folyt',
+    );
+    await expect(lines).toHaveCount(1);
+    await expect(page.getByTestId('dialogue-prompt')).toContainText('második irodád');
+  });
+
+  test('Kata chats through several topics while serving drinks', async ({ page }) => {
+    await page.getByTestId('pub-character-kata').click();
+    await page.getByTestId('pub-order-from-kata').click();
+
+    await expect(page.getByTestId('pub-kata-question')).toContainText('Mit iszik');
+    await expect(
+      page.getByTestId('kata-dialogue-choices').getByRole('button'),
+    ).toHaveCount(4);
+
+    const lines = page.getByTestId('kata-dialogue-lines').locator('p');
+
+    await expect(lines).toHaveCount(1);
+    await page.getByTestId('kata-dialogue-next-line').click();
+    await expect(lines).toHaveCount(2);
+
+    await page.getByTestId('kata-dialogue-choice-kata-pult-foam').click();
+    await expect(page.getByTestId('kata-dialogue-reaction')).toContainText('sörnek');
+    await expect(page.getByTestId('kata-dialogue-continue')).toBeVisible();
+
+    await page.getByTestId('kata-dialogue-continue').click();
+
+    await expect(page.getByTestId('kata-dialogue')).toHaveAttribute(
+      'data-dialogue-node',
+      'kata-pult-folyt',
+    );
+
+    await page.getByTestId('pub-drink-sor').click();
+    await expect(page.getByTestId('hud-drinks-count')).toContainText('1 db');
+    await expect(page.getByTestId('pub-kata-reaction')).toContainText('sört');
+  });
+
   test('cancelling Kata\'s order closes the dialogue', async ({ page }) => {
     await page.getByTestId('pub-character-kata').click();
     await page.getByTestId('pub-order-from-kata').click();

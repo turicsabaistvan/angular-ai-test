@@ -367,6 +367,105 @@ textarea {
   color: var(--gold-bright) !important;
 }
 
+/* Kata's multi-round bar chat: a compact block above the drink chips. */
+.pub-stage .kata-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.15rem;
+}
+
+.pub-stage .kata-chat-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  max-height: 4.8rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.pub-stage .kata-chat-line {
+  margin: 0;
+}
+
+.pub-stage .kata-chat-next-line,
+.pub-stage .kata-chat-restart,
+.pub-stage .kata-chat-continue {
+  align-self: flex-start;
+  padding: 0.18rem 0.55rem;
+  border: 1px solid rgba(201, 161, 95, 0.45);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--gold);
+  cursor: pointer;
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+
+.pub-stage .kata-chat-next-line {
+  border-style: dashed;
+  font-weight: 400;
+}
+
+.pub-stage .kata-chat-continue {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: var(--ink-deep);
+}
+
+.pub-stage .kata-chat-next-line:hover,
+.pub-stage .kata-chat-next-line:focus-visible,
+.pub-stage .kata-chat-restart:hover,
+.pub-stage .kata-chat-restart:focus-visible {
+  border-style: solid;
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+}
+
+.pub-stage .kata-chat-continue:hover,
+.pub-stage .kata-chat-continue:focus-visible {
+  background: var(--gold-bright);
+  color: var(--ink-deep);
+}
+
+.pub-stage .kata-chat-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.2rem;
+}
+
+.pub-stage .kata-chat-choice {
+  flex: 1 1 11rem;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid rgba(201, 161, 95, 0.32);
+  border-radius: 8px;
+  background: rgba(201, 161, 95, 0.06);
+  color: var(--cream-soft);
+  cursor: pointer;
+  font-size: 0.7rem;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.pub-stage .kata-chat-choice:hover,
+.pub-stage .kata-chat-choice:focus-visible {
+  border-color: var(--gold-bright);
+  background: rgba(201, 161, 95, 0.16);
+}
+
+.pub-stage .kata-chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.pub-stage .kata-chat-reaction {
+  margin-top: 0.25rem;
+  color: var(--gold-bright) !important;
+}
+
 .pub-order-button {
   width: 100%;
   margin-top: 0.75rem;

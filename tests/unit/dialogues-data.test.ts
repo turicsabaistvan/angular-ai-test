@@ -4,12 +4,19 @@ import {
   DIALOGUES,
   DRUNKEN_THRESHOLD,
   getCharacterDialogue,
+  getCharacterStartPrompt,
+  getDialogueNode,
+  getDialogueNodes,
   isChoiceAvailable,
   isDialogueGuestId,
+  isDialogueRegularId,
   isDrunkenLevel,
+  resolveChoiceNextNodeId,
   resolveChoiceText,
+  resolvePromptLines,
   resolvePromptText,
   resolveReaction,
+  type CharacterDialogue,
   type DialogueChoice,
   type DialogueGuestId,
   type DialoguePrompt,
@@ -37,15 +44,21 @@ function choiceOf(id: DialogueGuestId, choiceId: string): DialogueChoice {
   return choice;
 }
 
+function allChoices(dialogue: CharacterDialogue): readonly DialogueChoice[] {
+  return getDialogueNodes(dialogue).flatMap((node) => node.choices);
+}
+
 describe('CHARACTER_DIALOGUES', () => {
-  it('defines a conversation for Dénes, Jani and Robi', () => {
-    expect(CHARACTER_DIALOGUES).toHaveLength(3);
+  it('defines a conversation for Kata, Dénes, Jani and Robi', () => {
+    expect(CHARACTER_DIALOGUES).toHaveLength(4);
     expect(CHARACTER_DIALOGUES.map((dialogue) => dialogue.characterId)).toEqual([
+      'kata',
       'denes',
       'jani',
       'robi',
     ]);
     expect(CHARACTER_DIALOGUES.map((dialogue) => dialogue.name)).toEqual([
+      'Kata',
       'Dénes',
       'Jani',
       'Robi',
@@ -53,34 +66,79 @@ describe('CHARACTER_DIALOGUES', () => {
     expect(DIALOGUES).toBe(CHARACTER_DIALOGUES);
   });
 
-  it('gives every guest a question and at least three answer buttons', () => {
+  it('gives every character several topics and 2–4 answer buttons per node', () => {
     for (const dialogue of CHARACTER_DIALOGUES) {
-      expect(dialogue.prompts.length).toBeGreaterThan(0);
+      expect(dialogue.prompts.length).toBeGreaterThanOrEqual(3);
+      expect(getDialogueNodes(dialogue).length).toBeGreaterThan(
+        dialogue.prompts.length,
+      );
 
-      const seenChoiceIds = new Set<string>();
+      for (const node of getDialogueNodes(dialogue)) {
+        expect(node.id.length).toBeGreaterThan(0);
+        expect(node.text.length).toBeGreaterThan(0);
+        expect(node.choices.length).toBeGreaterThanOrEqual(2);
+        expect(node.choices.length).toBeLessThanOrEqual(4);
+      }
 
       for (const prompt of dialogue.prompts) {
-        expect(prompt.id.length).toBeGreaterThan(0);
-        expect(prompt.text.length).toBeGreaterThan(0);
         expect(prompt.choices.length).toBeGreaterThanOrEqual(3);
-
-        for (const choice of prompt.choices) {
-          expect(choice.id.length).toBeGreaterThan(0);
-          expect(choice.text.length).toBeGreaterThan(0);
-          expect(choice.reaction.length).toBeGreaterThan(0);
-          expect(seenChoiceIds.has(choice.id)).toBe(false);
-          seenChoiceIds.add(choice.id);
-        }
       }
     }
   });
 
-  it('provides a drunken variant for every guest', () => {
+  it('keeps every choice id unique inside a character', () => {
     for (const dialogue of CHARACTER_DIALOGUES) {
-      const hasDrunkenVariant = dialogue.prompts.some(
-        (prompt) =>
-          prompt.drunkenText !== undefined ||
-          prompt.choices.some(
+      const seenChoiceIds = new Set<string>();
+
+      for (const choice of allChoices(dialogue)) {
+        expect(choice.id.length).toBeGreaterThan(0);
+        expect(choice.text.length).toBeGreaterThan(0);
+        expect(choice.reaction.length).toBeGreaterThan(0);
+        expect(seenChoiceIds.has(choice.id)).toBe(false);
+        seenChoiceIds.add(choice.id);
+      }
+    }
+  });
+
+  it('turns every conversation into a multi-round tree', () => {
+    for (const dialogue of CHARACTER_DIALOGUES) {
+      const allNodes = getDialogueNodes(dialogue);
+      const topicIds = new Set(dialogue.prompts.map((prompt) => prompt.id));
+      const nodeIds = new Set(allNodes.map((node) => node.id));
+
+      expect(topicIds.size).toBeGreaterThanOrEqual(3);
+      expect(nodeIds.size).toBe(allNodes.length);
+      expect(nodeIds.size).toBeGreaterThanOrEqual(8);
+
+      const choicesWithNext = allChoices(dialogue).filter(
+        (choice) => choice.nextNodeId !== undefined,
+      );
+
+      expect(choicesWithNext.length).toBeGreaterThanOrEqual(4);
+
+      for (const choice of choicesWithNext) {
+        expect(nodeIds.has(choice.nextNodeId as string)).toBe(true);
+      }
+    }
+  });
+
+  it('delivers several sentences per node in the compact dialogue bar', () => {
+    for (const dialogue of CHARACTER_DIALOGUES) {
+      const multiLineNodes = getDialogueNodes(dialogue).filter(
+        (node) => (node.lines?.length ?? 0) >= 2,
+      );
+
+      expect(multiLineNodes.length).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  it('provides a drunken variant for every character', () => {
+    for (const dialogue of CHARACTER_DIALOGUES) {
+      const hasDrunkenVariant = getDialogueNodes(dialogue).some(
+        (node) =>
+          node.drunkenText !== undefined ||
+          node.drunkenLines !== undefined ||
+          node.choices.some(
             (choice) =>
               choice.drunkenText !== undefined ||
               choice.drunkenReaction !== undefined ||
@@ -92,20 +150,56 @@ describe('CHARACTER_DIALOGUES', () => {
     }
   });
 
-  it('only recognises the three dialogue guests', () => {
+  it('only recognises the four dialogue characters', () => {
+    expect(isDialogueGuestId('kata')).toBe(true);
     expect(isDialogueGuestId('denes')).toBe(true);
     expect(isDialogueGuestId('jani')).toBe(true);
     expect(isDialogueGuestId('robi')).toBe(true);
-    expect(isDialogueGuestId('kata')).toBe(false);
     expect(isDialogueGuestId('csaba')).toBe(false);
     expect(isDialogueGuestId(null)).toBe(false);
     expect(isDialogueGuestId(undefined)).toBe(false);
   });
 
-  it('looks up dialogues by character id', () => {
+  it('separates the regulars from the bartender', () => {
+    expect(isDialogueRegularId('denes')).toBe(true);
+    expect(isDialogueRegularId('jani')).toBe(true);
+    expect(isDialogueRegularId('robi')).toBe(true);
+    expect(isDialogueRegularId('kata')).toBe(false);
+    expect(isDialogueRegularId('csaba')).toBe(false);
+  });
+
+  it('looks up dialogues and nodes by id', () => {
+    const denes = getCharacterDialogue('denes');
+
     expect(getCharacterDialogue('jani')?.name).toBe('Jani');
-    expect(getCharacterDialogue('kata')).toBeUndefined();
+    expect(getCharacterDialogue('kata')?.name).toBe('Kata');
     expect(getCharacterDialogue('nobody')).toBeUndefined();
+
+    if (!denes) {
+      throw new Error('Missing Dénes');
+    }
+
+    expect(getDialogueNode(denes, 'denes-espresso')?.id).toBe(
+      'denes-espresso',
+    );
+    expect(getDialogueNode(denes, 'denes-espresso-folyt')?.id).toBe(
+      'denes-espresso-folyt',
+    );
+    expect(getDialogueNode(denes, 'missing-node')).toBeUndefined();
+    expect(getDialogueNode(null, 'denes-espresso')).toBeUndefined();
+  });
+
+  it('rotates the opener so a returning guest tells a different story', () => {
+    const denes = getCharacterDialogue('denes');
+
+    const first = getCharacterStartPrompt(denes, 0);
+    const second = getCharacterStartPrompt(denes, 1);
+    const wrapped = getCharacterStartPrompt(denes, denes?.prompts.length ?? 0);
+
+    expect(first?.id).toBe('denes-espresso');
+    expect(second?.id).not.toBe(first?.id);
+    expect(wrapped?.id).toBe(first?.id);
+    expect(getCharacterStartPrompt(undefined, 0)).toBeUndefined();
   });
 });
 
@@ -128,6 +222,24 @@ describe('dialogue resolvers', () => {
     expect(resolvePromptText(prompt, true)).toBe(prompt.drunkenText);
   });
 
+  it('returns every line of a node and switches to the drunken lines', () => {
+    const prompt = promptOf('denes');
+
+    expect(resolvePromptLines(prompt, false)).toEqual(prompt.lines);
+    expect(resolvePromptLines(prompt, false).length).toBeGreaterThan(1);
+    expect(resolvePromptLines(prompt, true)).toEqual(prompt.drunkenLines);
+  });
+
+  it('falls back to a single line when a node stores only text', () => {
+    const prompt: DialoguePrompt = {
+      id: 'single-line',
+      text: 'Egyetlen mondat.',
+      choices: [],
+    };
+
+    expect(resolvePromptLines(prompt, false)).toEqual(['Egyetlen mondat.']);
+  });
+
   it('uses the drunken answer label and reaction when available', () => {
     const choice = choiceOf('denes', 'denes-second-office');
 
@@ -148,5 +260,16 @@ describe('dialogue resolvers', () => {
 
     expect(isChoiceAvailable(choice, false)).toBe(false);
     expect(isChoiceAvailable(choice, true)).toBe(true);
+  });
+
+  it('exposes the next node of an answer', () => {
+    const choice = choiceOf('denes', 'denes-second-office');
+
+    expect(resolveChoiceNextNodeId(choice, false)).toBe(
+      'denes-espresso-folyt',
+    );
+    expect(choiceOf('denes', 'denes-go-home').nextNodeId).toBe(
+      'denes-haza-folyt',
+    );
   });
 });
