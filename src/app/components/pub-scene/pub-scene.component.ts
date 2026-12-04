@@ -29,42 +29,20 @@ import type { PubSceneHandle } from './pub-scene.builder';
   selector: 'app-pub-scene',
   imports: [HudComponent, DialogueBoxComponent],
   template: `
-    <section class="pub-section section" id="presszo" data-testid="pub-scene-section">
-      <div class="container pub-heading">
-        <div class="pub-heading-copy">
-          <p class="eyebrow">
-            <span class="eyebrow-dot" aria-hidden="true"></span>
-            Gránit presszó · Retek utca 14
-          </p>
-          <h2>Nézz be a Gránit presszóba</h2>
-          <p class="section-intro">
-            Saroképület földszinti presszója teljes egészében 3D-s geometriából
-            felépítve, Family Guy ihletésű rajzfilmes megjelenítéssel: fa
-            lambériás falak, szemben a pult, jobbra két magas körasztal, balra
-            négy bárszék, a jobb felső sarokban 45°-ban befordított TV — és
-            persze az öt törzsvendég.
-          </p>
-        </div>
-
-        <ul class="pub-badges" aria-label="A jelenet jellemzői">
-          <li>Fa lambéria</li>
-          <li>Szemben a pult</li>
-          <li>45°-os TV</li>
-          <li>4 bal oldali bárszék</li>
-          <li>2 magas körasztal</li>
-          <li>5 szereplő</li>
-        </ul>
-      </div>
-
-      <div class="container pub-layout">
-        <div
-          class="pub-stage"
-          data-testid="pub-scene"
-          [class.has-dialogue]="dialogueCharacter() !== null"
-          [attr.data-scene-status]="sceneStatus()"
-          [attr.data-bar-stools]="barStoolCount"
-          [attr.data-tv-angle]="tvAngleDegrees"
-        >
+    <section
+      class="pub-section"
+      id="presszo"
+      data-testid="pub-scene-section"
+      aria-labelledby="pub-scene-title"
+    >
+      <div
+        class="pub-stage"
+        data-testid="pub-scene"
+        [class.has-dialogue]="dialogueCharacter() !== null"
+        [attr.data-scene-status]="sceneStatus()"
+        [attr.data-bar-stools]="barStoolCount"
+        [attr.data-tv-angle]="tvAngleDegrees"
+      >
           <canvas
             #sceneCanvas
             class="pub-canvas"
@@ -75,6 +53,14 @@ import type { PubSceneHandle } from './pub-scene.builder';
           ></canvas>
 
           <app-hud />
+
+          <div class="pub-title">
+            <p class="eyebrow">
+              <span class="eyebrow-dot" aria-hidden="true"></span>
+              Gránit presszó · Retek utca 14
+            </p>
+            <h2 id="pub-scene-title">Nézz be a Gránit presszóba</h2>
+          </div>
 
           @if (sceneStatus() === 'loading' || sceneStatus() === 'idle') {
             <div class="pub-status" data-testid="pub-scene-loading" role="status">
@@ -240,10 +226,9 @@ import type { PubSceneHandle } from './pub-scene.builder';
               </div>
             }
           }
-        </div>
 
-        <aside class="pub-sidebar">
-          <h3>Szereplők</h3>
+          <aside class="pub-sidebar" aria-labelledby="pub-roster-title">
+            <h3 id="pub-roster-title">Szereplők</h3>
           <p class="pub-sidebar-copy">
             Kattints egy névre vagy a jelenetben az alakjára a részletekhez.
           </p>
@@ -318,61 +303,61 @@ import type { PubSceneHandle } from './pub-scene.builder';
     `
       :host {
         display: block;
+        width: 100%;
+        height: 100%;
       }
 
       .pub-section {
         position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
         background:
           radial-gradient(circle at 78% 8%, rgba(201, 161, 95, 0.14), transparent 30rem),
           radial-gradient(circle at 12% 82%, rgba(47, 107, 70, 0.16), transparent 26rem),
           var(--ink-deep);
-        border-block: 1px solid rgba(201, 161, 95, 0.14);
       }
 
-      .pub-heading {
-        display: grid;
-        grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.6fr);
-        align-items: end;
-        gap: 2rem;
-        margin-bottom: 2.2rem;
-      }
-
-      .pub-badges {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.5rem;
-      }
-
-      .pub-badges li {
-        padding: 0.35rem 0.8rem;
-        border: 1px solid rgba(201, 161, 95, 0.4);
-        border-radius: 999px;
-        background: rgba(201, 161, 95, 0.08);
-        color: var(--gold-bright);
-        font-size: 0.72rem;
-        font-weight: 700;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-      }
-
-      .pub-layout {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        align-items: stretch;
-        gap: 1.2rem;
-      }
-
+      /* The pub is the whole experience: the 3D stage fills the viewport and
+         every control is a compact overlay that leaves the scene visible. */
       .pub-stage {
-        position: relative;
-        width: 100vw;
-        margin-inline: calc(50% - 50vw);
-        height: clamp(480px, 78vh, 820px);
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
         overflow: hidden;
-        border-block: 1px solid rgba(201, 161, 95, 0.38);
         background: #241812;
-        box-shadow: var(--shadow);
         touch-action: none;
+      }
+
+      .pub-title {
+        position: absolute;
+        top: 0.8rem;
+        left: 50%;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.1rem;
+        max-width: calc(100% - 20rem);
+        padding: 0.35rem 0.9rem;
+        border: 1px solid rgba(201, 161, 95, 0.35);
+        border-radius: 999px;
+        background: rgba(20, 17, 14, 0.66);
+        text-align: center;
+        transform: translateX(-50%);
+        pointer-events: none;
+        backdrop-filter: blur(8px);
+      }
+
+      .pub-title .eyebrow {
+        margin: 0;
+        font-size: 0.6rem;
+      }
+
+      .pub-title h2 {
+        font-size: clamp(0.95rem, 1.8vw, 1.25rem);
+        white-space: nowrap;
       }
 
       .pub-canvas {
@@ -386,8 +371,9 @@ import type { PubSceneHandle } from './pub-scene.builder';
 
       .pub-status {
         position: absolute;
-        top: 0.8rem;
+        top: 3.8rem;
         left: 50%;
+        z-index: 4;
         transform: translateX(-50%);
         display: inline-flex;
         align-items: center;
@@ -446,24 +432,53 @@ import type { PubSceneHandle } from './pub-scene.builder';
       }
 
       .pub-sidebar {
+        position: absolute;
+        top: 8.9rem;
+        right: 0.8rem;
+        z-index: 3;
         display: flex;
         flex-direction: column;
-        gap: 0.9rem;
-        padding: 1.4rem;
+        gap: 0.55rem;
+        width: min(15.5rem, calc(100% - 1.6rem));
+        max-height: calc(100% - 9.9rem);
+        padding: 0.8rem;
+        overflow-y: auto;
         border: 1px solid rgba(201, 161, 95, 0.22);
-        border-radius: calc(var(--radius) + 6px);
+        border-radius: calc(var(--radius) + 2px);
         background:
           linear-gradient(180deg, rgba(201, 161, 95, 0.07), transparent 38%),
-          var(--surface);
+          rgba(20, 17, 14, 0.82);
+        pointer-events: auto;
+        backdrop-filter: blur(8px);
       }
 
       .pub-sidebar h3 {
-        font-size: 1.45rem;
+        font-size: 1.05rem;
       }
 
       .pub-sidebar-copy {
         color: var(--muted);
-        font-size: 0.82rem;
+        font-size: 0.72rem;
+        line-height: 1.4;
+      }
+
+      .pub-sidebar .pub-roster {
+        flex-direction: column;
+        flex-wrap: nowrap;
+      }
+
+      .pub-sidebar .pub-roster-item {
+        flex: none;
+        width: 100%;
+        padding: 0.4rem 0.5rem;
+      }
+
+      .pub-sidebar .pub-roster-name {
+        font-size: 0.92rem;
+      }
+
+      .pub-sidebar .pub-roster-role {
+        font-size: 0.6rem;
       }
 
       .pub-detail {
@@ -510,13 +525,30 @@ import type { PubSceneHandle } from './pub-scene.builder';
       }
 
       @media (max-width: 980px) {
-        .pub-layout,
-        .pub-heading {
-          grid-template-columns: minmax(0, 1fr);
+        .pub-title {
+          max-width: calc(100% - 12rem);
+        }
+      }
+
+      @media (max-width: 720px) {
+        .pub-title {
+          top: 3.2rem;
+          max-width: calc(100% - 1.4rem);
         }
 
-        .pub-badges {
-          justify-content: flex-start;
+        .pub-title .eyebrow {
+          display: none;
+        }
+
+        .pub-status {
+          top: 5.3rem;
+          max-width: calc(100% - 1.4rem);
+        }
+
+        .pub-sidebar {
+          top: 8.9rem;
+          max-height: calc(100% - 9.9rem);
+          width: min(13rem, calc(100% - 1.4rem));
         }
       }
 
@@ -529,13 +561,6 @@ import type { PubSceneHandle } from './pub-scene.builder';
         .pub-control {
           padding: 0.4rem 0.7rem;
           font-size: 0.7rem;
-        }
-
-        .pub-status {
-          top: 3.4rem;
-          left: 0.7rem;
-          transform: none;
-          max-width: calc(100% - 1.4rem);
         }
       }
 

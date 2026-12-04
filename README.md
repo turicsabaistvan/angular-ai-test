@@ -1,7 +1,9 @@
-# Fade & Fortune
+# Gránit presszó
 
-A responsive landing page for a barbershop and hair salon, built with Angular
-standalone components, signals, strict TypeScript, and hand-written CSS.
+A full-screen interactive 3D diorama of the Gránit presszó, built with Angular
+standalone components, signals, strict TypeScript, Three.js, and hand-written
+CSS. The page contains only the pub game and its compact on-canvas controls —
+there is no separate navigation bar or footer.
 
 ## Commands
 
@@ -17,7 +19,7 @@ standalone components, signals, strict TypeScript, and hand-written CSS.
 
 ## Gránit presszó 3D scene
 
-The page includes an interactive Three.js diorama of the Gránit presszó
+The page is an interactive Three.js diorama of the Gránit presszó
 (`src/app/components/pub-scene`). Every element is built in code from Three.js
 geometry and procedural `HTMLCanvasElement` textures — no photos or external
 image files are loaded:
@@ -34,14 +36,16 @@ image files are loaded:
 - The scene is lazy-loaded, so Three.js does not affect the initial bundle.
 - Drag the scene to orbit the camera, use the roster or click a character for
   details, and toggle the automatic camera rotation.
+- The 3D stage fills the viewport; the title, camera controls, character roster,
+  HUD, joystick, dialogues and collapse notice are compact overlays.
 
 ## Structure
 
-- `src/app/core` — salon data plus booking models, helpers, and signal state;
-  Gránit presszó character/layout data and scene state.
+- `src/app/core` — Gránit presszó character/layout data, game state, and scene
+  state.
 - `src/app/components/pub-scene` — the standalone Three.js scene component,
   scene builder, and procedural canvas art.
-- `src/app/sections` — standalone hero, services, hours/contact, and booking components.
-- `src/app/layout` — header and footer components.
-- `tests/unit` — Vitest tests for booking helpers, pub scene data, and signal state.
-- `tests/e2e` — Playwright tests for the rendered landing page, booking flow, and 3D scene.
+- `src/app/components/hud` — compact drinks/drunkenness HUD.
+- `src/app/components/dialogue-box` — branching conversations with the regulars.
+- `tests/unit` — Vitest tests for game and pub scene data/state.
+- `tests/e2e` — Playwright tests for the 3D scene and gameplay flows.
