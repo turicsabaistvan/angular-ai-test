@@ -1201,6 +1201,91 @@ textarea {
   text-transform: uppercase;
 }
 
+/* Kata's drink menu */
+.pub-stage .pub-dialogue {
+  max-height: calc(100% - 2rem);
+  overflow-y: auto;
+}
+
+.pub-stage .pub-drink-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+.pub-stage .pub-drink-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid rgba(201, 161, 95, 0.4);
+  border-radius: 10px;
+  background: rgba(201, 161, 95, 0.08);
+  color: var(--cream);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    transform 150ms ease;
+}
+
+.pub-stage .pub-drink-option:hover,
+.pub-stage .pub-drink-option:focus-visible {
+  border-color: var(--gold-bright);
+  background: rgba(201, 161, 95, 0.18);
+  transform: translateY(-1px);
+}
+
+.pub-stage .pub-drink-name {
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+}
+
+.pub-stage .pub-drink-description {
+  color: var(--muted);
+  font-size: 0.64rem;
+  line-height: 1.35;
+}
+
+.pub-stage .pub-drink-cancel {
+  grid-column: 1 / -1;
+  border-style: dashed;
+  border-color: rgba(246, 240, 229, 0.24);
+  background: transparent;
+}
+
+.pub-stage .pub-kata-reaction {
+  margin-top: 0.55rem;
+  color: var(--gold-bright) !important;
+}
+
+.pub-order-button {
+  width: 100%;
+  margin-top: 0.75rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  background: rgba(201, 161, 95, 0.12);
+  color: var(--gold-bright);
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.pub-order-button:hover,
+.pub-order-button:focus-visible {
+  background: var(--gold);
+  color: var(--ink-deep);
+}
+
 @media (max-width: 640px) {
   .pub-stage .pub-hud {
     left: 0.7rem;
